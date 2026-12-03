@@ -196,12 +196,12 @@ mvc24pubr_guard_inventory() {
     first=$scratch/first.json second=$scratch/second.json
     if mvc24gb1_capture_nft "$first" && mvc24gb1_capture_nft "$second" && cmp -s -- "$first" "$second" &&
        mvc24gd4_foreign_policy_unchanged "$first"; then
-        if mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" \
+        if mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" \
              "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE"; then
             MVC24PUBR_GUARD_STATUS=c11
             result=0
         elif mvc24gd4_parallel_guard_observation "$first" "$MVC24GD4_UNDERLAY" "$MVC24GD4_UNDERLAY_SOURCE" \
-             "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
+             "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
              "$MVC24GD4_TEMP_NAME" "$MVC24GD4_WG_SOURCE" "$MVC24GD4_ENDPOINT_IP" "$MVC24GD4_ENDPOINT_PORT" \
              "${MVC24GD4_ALLOWED_IPS[@]}"; then
             MVC24PUBR_GUARD_STATUS=parallel

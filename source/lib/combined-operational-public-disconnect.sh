@@ -635,7 +635,7 @@ mvc24pubd_stop_openvpn_convergent() {
     [[ -d $scratch && ! -L $scratch && -O $scratch && $(stat -c %a -- "$scratch") == 700 ]] || return 1
     batch=$scratch/handback.nft a=$scratch/first.json b=$scratch/second.json
     if ! (umask 077; set -C; : > "$batch") ||
-       ! mvc24gc19_write_c1_handback "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$batch" ||
+       ! mvc24gc19_write_c1_handback "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$batch" ||
        ! nft --check --file "$batch" >/dev/null 2>&1; then success=0; fi
     if (( success == 1 )); then
         mvc24gb1_capture_nft "$a" && mvc24gb1_capture_nft "$b" &&
@@ -716,7 +716,7 @@ mvc24pubd_adopt_openvpn_absence_to_c1() {
     [[ -d $scratch && ! -L $scratch && -O $scratch && $(stat -c %a -- "$scratch") == 700 ]] || return 1
     batch=$scratch/handback.nft a=$scratch/first.json b=$scratch/second.json
     if ! (umask 077; set -C; : > "$batch") ||
-       ! mvc24gc19_write_c1_handback "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$batch" ||
+       ! mvc24gc19_write_c1_handback "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$batch" ||
        ! nft --check --file "$batch" >/dev/null 2>&1; then success=0; fi
     if (( success == 1 )); then
         mvc24gb1_capture_nft "$a" && mvc24gb1_capture_nft "$b" &&

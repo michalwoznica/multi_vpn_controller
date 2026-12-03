@@ -33,6 +33,19 @@ sudo mvc connect <wireguard-profile> --split <openvpn-profile>
 
 Use `preflight` with the same arguments before a connection when you want a read-only admission check.
 
+### Supported OpenVPN source-profile shape
+
+MVC supports both TCP and UDP OpenVPN transport, but deliberately accepts only a conservative NetworkManager source-profile shape:
+
+- every `remote` entry must be a numeric IPv4 address with an explicit port (`IPv4:port`);
+- the source may contain multiple remote entries separated by spaces or commas, and MVC validates the complete list before selecting one candidate;
+- NetworkManager `proto-tcp=yes` is normalized as TCP, while `proto-tcp=no` or an absent `proto-tcp` property is normalized as UDP;
+- a separate global `port` property is not accepted;
+- `remote-random` may be enabled or disabled in the saved source, but MVC's controller-owned derivative binds one selected endpoint rather than retaining source-side random selection;
+- `remote-random-hostname`, hostname remotes, IPv6 OpenVPN endpoints, per-entry protocol overrides and mixed TCP/UDP remote semantics are outside the supported boundary.
+
+The transport established during read-only source authentication is carried as immutable session identity through the protected firewall lifecycle. MVC does not infer TCP versus UDP later from current network state.
+
 ## Disconnecting
 
 ```bash
@@ -62,7 +75,7 @@ sudo /root/mvc-emergency-rollback --inspect
 
 Use a recovery mutation only when its inspector authenticates the corresponding owned residue. The independent recovery tools deliberately have narrower authority than the main controller.
 
-`mvc-emergency-rollback --rollback` is the catastrophic last-resort B4 disarm. In the 2.4.5 development line it remains a two-phase recovery operation: phase 1 independently removes only the three MVC B4 tables, then phase 2 attempts authenticated lifecycle finalization. B4 release never depends on the lifecycle journals being valid.
+`mvc-emergency-rollback --rollback` is the catastrophic last-resort B4 disarm. It is a two-phase recovery operation: phase 1 independently removes only the three MVC B4 tables, then phase 2 attempts authenticated lifecycle finalization. B4 release never depends on the lifecycle journals being valid.
 
 Use `--finalization-inspect` for a read-only lifecycle eligibility check. When B4 is still present, this mode does **not** authorize or perform its removal; it conditionally reports whether the retained MVC lifecycle would be finalizable **after a successful B4 disarm**. `ELIGIBLE AFTER B4 DISARM` therefore means only that the post-disarm lifecycle checks pass. The mutating finalizer still requires B4 to be actually absent. If B4 is already absent and a prior rollback stopped before lifecycle retirement completed, use `--finalize` to resume only the authenticated post-disarm finalization step.
 

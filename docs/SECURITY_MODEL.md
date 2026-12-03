@@ -7,6 +7,7 @@ Key properties include:
 - exact saved-profile binding before activation;
 - temporary managed VPN profiles rather than mutation of the saved source profiles;
 - coordinated nftables protection for host output, bridge forwarding and the physical underlay;
+- authenticated OpenVPN transport identity (`tcp` or `udp`) established before mutation and carried through exact firewall construction/reconstruction, with cross-transport persisted state rejected;
 - OpenVPN ordinary-Internet/DNS routing separated from WireGuard AllowedIPs in combined mode;
 - IPv6 Internet blocking during protected sessions;
 - authenticated same-boot runtime journals before disconnect/recovery mutation;

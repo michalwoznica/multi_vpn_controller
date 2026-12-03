@@ -45,7 +45,7 @@ mvc24gc4_source_preview() {
     (( $# == 1 )) || return 1
     local probe=${MVC24GC4_SOURCE_ROOT:-}/tools/check-mvc-live-saved-ovpn-readonly.sh
     [[ ${MVC24GC4_SOURCE_ROOT:-} == /* && -f $probe && ! -L $probe && -x $probe ]] || return 1
-    "$probe" --preview-derivative "$1" >/dev/null 2>&1
+    "$probe" --preview-operational "$1" >/dev/null 2>&1
 }
 
 mvc24gc4_preflight() {

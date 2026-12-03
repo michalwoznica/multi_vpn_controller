@@ -86,6 +86,19 @@ cat > "$fixture" <<JSON
 {"type":"a{sa{sv}}","data":[{"connection":{"id":{"type":"s","data":"source"},"uuid":{"type":"s","data":"$uuid"},"type":{"type":"s","data":"vpn"},"autoconnect":{"type":"b","data":false},"timestamp":{"type":"t","data":0}},"vpn":{"service-type":{"type":"s","data":"org.freedesktop.NetworkManager.openvpn"},"data":{"type":"a{ss}","data":{"remote":"203.0.113.11:443","proto-tcp":"yes","remote-random":"no","connection-type":"password","password-flags":"1","ca":"/etc/ssl/test-ca.pem","tls-crypt":"/etc/ssl/test-tls-crypt.key"}}},"ipv4":{"dns-priority":{"type":"i","data":100}},"ipv6":{"dns-priority":{"type":"i","data":100}}}]}
 JSON
 chmod 600 "$fixture"
+udp_fixture=$TMP/source-udp.json
+jq 'del(.data[0].vpn.data.data["proto-tcp"])' "$fixture" > "$udp_fixture"
+chmod 600 "$udp_fixture"
+udp_preview=$TMP/source-udp-preview.json
+: > "$udp_preview"
+chmod 600 "$udp_preview"
+if mvc24op_preview_build "$udp_fixture" 22222222-2222-4222-8222-222222222222 "$udp_preview" &&
+   [[ ${MVC24OP_PREVIEW_PROTO:-} == udp ]] &&
+   jq -e '.data[0].vpn.data.data | has("proto-tcp") | not' "$udp_preview" >/dev/null; then
+    ok 'generic derivative layer normalizes absent proto-tcp as UDP without rewriting source representation'
+else
+    bad 'generic derivative layer normalizes absent proto-tcp as UDP without rewriting source representation'
+fi
 if mvc24spf_validate "$fixture" "$uuid" --preview-derivative && mvc24mon_openvpn_source_shape_valid "$fixture" "$uuid"; then
     ok 'internal preview structural admission matches external probe on accepted shape'
 else
@@ -107,7 +120,7 @@ mvc24mon_openvpn_source_shape_valid "$fixture" "$wrong_uuid" >/dev/null 2>&1 || 
 # builder so the internal helper must satisfy the same derivative semantics.
 preview_case() (
     set -euo pipefail
-    local mode=$1 owner_call=0 counter=$TMP/preview-object-counter
+    local mode=$1 fixture_source=${2:-$fixture} owner_call=0 counter=$TMP/preview-object-counter
     printf '0\n' > "$counter"
     gdbus() { return 0; }
     mvc24g_call_readonly() {
@@ -126,9 +139,9 @@ preview_case() (
     }
     mvc24gs_capture_settings() {
         local out=$2
-        cp -- "$fixture" "$out"
+        cp -- "$fixture_source" "$out"
         if [[ $mode == snapshot-drift && ${out##*/} == second.json ]]; then
-            jq '.data[0].connection.id.data="changed"' "$fixture" > "$out.tmp"
+            jq '.data[0].connection.id.data="changed"' "$fixture_source" > "$out.tmp"
             mv -- "$out.tmp" "$out"
             chmod 600 "$out"
         fi
@@ -147,6 +160,7 @@ preview_case() (
     mvc24mon_openvpn_source_preview "$uuid"
 )
 preview_case happy && ok 'internal preview accepts stable saved OpenVPN source and real derivative projection' || bad 'internal preview accepts stable saved OpenVPN source and real derivative projection'
+if preview_case happy "$udp_fixture"; then ok 'operational preflight accepts authenticated UDP after firewall transport support'; else bad 'operational preflight accepts authenticated UDP after firewall transport support'; fi
 if ! preview_case unsaved; then ok 'internal preview rejects Unsaved=true'; else bad 'internal preview rejects Unsaved=true'; fi
 if ! preview_case object-drift; then ok 'internal preview rejects object-path drift'; else bad 'internal preview rejects object-path drift'; fi
 if ! preview_case snapshot-drift; then ok 'internal preview rejects GetSettings snapshot drift'; else bad 'internal preview rejects GetSettings snapshot drift'; fi

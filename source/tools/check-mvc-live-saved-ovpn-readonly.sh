@@ -14,7 +14,7 @@ mvc24spf_pass() { printf 'PASS: %s\n' "$1"; }
 mvc24spf_validate() {
     (( $# == 3 )) || return 1
     local file=$1 expected_uuid=$2 action=$3 remote proto random
-    [[ $action == --run || $action == --assess-source || $action == --diagnose-source || $action == --inventory-remotes || $action == --plan-first-remote || $action == --preview-derivative || $action == --audit-auth-custody || $action == --audit-extra-flag-names || $action == --audit-challenge-flags || $action == --audit-material-readonly || $action == --triage-material-readonly || $action == --triage-root-material-readonly ]] || return 1
+    [[ $action == --run || $action == --assess-source || $action == --diagnose-source || $action == --inventory-remotes || $action == --plan-first-remote || $action == --preview-derivative || $action == --preview-operational || $action == --audit-auth-custody || $action == --audit-extra-flag-names || $action == --audit-challenge-flags || $action == --audit-material-readonly || $action == --triage-material-readonly || $action == --triage-root-material-readonly ]] || return 1
     jq -e --arg uuid "$expected_uuid" '
         .type == "a{sa{sv}}" and
         (.data|type) == "array" and (.data|length) == 1 and
@@ -26,7 +26,7 @@ mvc24spf_validate() {
     ' "$file" >/dev/null 2>&1 || return 1
     # Diagnostic mode observes the original shape, even if it does not meet
     # the strict remote/transport constraints. Never admit it as authority.
-    if [[ $action == --diagnose-source || $action == --inventory-remotes || $action == --plan-first-remote || $action == --preview-derivative || $action == --audit-auth-custody || $action == --audit-extra-flag-names || $action == --audit-challenge-flags || $action == --audit-material-readonly || $action == --triage-material-readonly || $action == --triage-root-material-readonly ]]; then return 0; fi
+    if [[ $action == --diagnose-source || $action == --inventory-remotes || $action == --plan-first-remote || $action == --preview-derivative || $action == --preview-operational || $action == --audit-auth-custody || $action == --audit-extra-flag-names || $action == --audit-challenge-flags || $action == --audit-material-readonly || $action == --triage-material-readonly || $action == --triage-root-material-readonly ]]; then return 0; fi
     jq -e '(.data[0].vpn.data.data.remote|type) == "string"' "$file" >/dev/null 2>&1 || return 1
     remote=$(jq -r '.data[0].vpn.data.data.remote' "$file") || return 1
     proto=$(jq -r '.data[0].vpn.data.data["proto-tcp"] // "MISSING"' "$file") || return 1
@@ -372,7 +372,7 @@ mvc24spf_main() {
         mvc24spf_diagnose "$first_json" || mvc24spf_fail 'unable to classify saved profile safely'
     elif [[ $action == --inventory-remotes ]]; then
         mvc24spf_inventory "$first_json" || mvc24spf_fail 'unable to inventory saved profile safely'
-    elif [[ $action == --preview-derivative || $action == --audit-auth-custody || $action == --audit-extra-flag-names || $action == --audit-challenge-flags || $action == --audit-material-readonly || $action == --triage-material-readonly || $action == --triage-root-material-readonly ]]; then
+    elif [[ $action == --preview-derivative || $action == --preview-operational || $action == --audit-auth-custody || $action == --audit-extra-flag-names || $action == --audit-challenge-flags || $action == --audit-material-readonly || $action == --triage-material-readonly || $action == --triage-root-material-readonly ]]; then
         local preview_json=$_MVC24SPF_PRIVATE/preview.json preview_uuid
         (umask 077; set -C; : > "$preview_json") || mvc24spf_fail 'private preview scratch creation failed'
         [[ -f $preview_json && ! -L $preview_json && $(stat -c %a:%h -- "$preview_json") == 600:1 ]] ||
@@ -424,10 +424,13 @@ mvc24spf_main() {
             "$MVC24SPF_INV_PER_ENTRY_PROTO" "$MVC24SPF_INV_TRANSPORT" "$MVC24SPF_INV_SYNTAX"
         printf 'RESULT: READ-ONLY INDICATIVE REMOTE INVENTORY — NOT plugin parity, endpoint selection, DNS, firewall or activation authority\n'
     elif [[ $action == --preview-derivative ]]; then
-        printf 'DERIVATIVE-PREVIEW: single-ipv4-tcp=yes; identity=separate; remote-random=off; autoconnect=off; nonsecret-settings=exact-delta\n'
+        printf 'DERIVATIVE-PREVIEW: single-ipv4=yes; transport=%s; identity=separate; remote-random=off; autoconnect=off; nonsecret-settings=exact-delta\n' "$MVC24OP_PREVIEW_PROTO"
         printf 'AUTH-REVIEW: method=%s; secret-flags=%s; tls=%s; secret-values=not-read\n' \
             "$MVC24OP_PREVIEW_AUTH" "$MVC24OP_PREVIEW_FLAGS" "$MVC24OP_PREVIEW_TLS"
         printf 'RESULT: READ-ONLY IN-MEMORY SETTINGS PROJECTION — NOT a loadable profile, secret custody, TLS parity, guard or activation authority\n'
+    elif [[ $action == --preview-operational ]]; then
+        printf 'OPERATIONAL-TRANSPORT: source=tcp; protected-firewall=tcp-only\n'
+        printf 'RESULT: READ-ONLY OPERATIONAL TRANSPORT GATE — NO HOST CHANGES\n'
     elif [[ $action == --audit-challenge-flags ]]; then
         printf 'CHALLENGE-RESPONSE-FLAGS: %s; secret=not-read\n' "$MVC24OP_AUTH_CHALLENGE_CLASS"
         printf 'RESULT: READ-ONLY KNOWN SECRET-POLICY CLASSIFICATION — NOT prompt-free credential delivery, future challenge absence, clone compatibility or activation authority\n'
@@ -462,7 +465,7 @@ mvc24spf_main() {
         printf 'RESULT: READ-ONLY ROOT-CALLER FILE METADATA — NOT OPENVPN PLUGIN ACCESS, TLS TRUST, SECRET AVAILABILITY OR ACTIVATION AUTHORITY\n'
     elif [[ $action == --plan-first-remote ]]; then
         # Deliberately no endpoint, port, count or profile UUID printed.
-        printf 'CANDIDATE-PLAN: source-order=first; endpoints=all-canonical-ipv4-with-explicit-ports; transport=tcp-only; source-profile=unchanged\n'
+        printf 'CANDIDATE-PLAN: source-order=first; endpoints=all-canonical-ipv4-with-explicit-ports; transport=%s; source-profile=unchanged\n' "$MVC24OP_CANDIDATE_PROTO"
         printf 'RESULT: READ-ONLY SINGLE-CANDIDATE PROPOSAL — NOT saved derivative, TLS/secret parity, firewall, socket or activation authority\n'
     elif [[ $action == --assess-source ]]; then
         mvc24spf_pass 'source has one canonical numeric IPv4:port and explicit UDP/TCP transport'
@@ -473,7 +476,7 @@ mvc24spf_main() {
         fi
         printf 'RESULT: READ-ONLY SOURCE ASSESSMENT ONLY — NOT credential/option-parity proof, rendered profile, firewall or activation authority\n'
     else
-        mvc24spf_pass 'saved profile representation supports current strict IPv4:port and proto-tcp witness'
+        mvc24spf_pass 'saved profile representation supports current strict IPv4:port and authenticated UDP/TCP transport witness'
         printf 'RESULT: PASS — real saved OpenVPN profile shape compatible; NOT prepared-session authority or activation\n'
     fi
 }

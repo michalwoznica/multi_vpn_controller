@@ -30,9 +30,9 @@ mvc24gc11_valid_tunnel_ifname() {
 }
 
 mvc24gc11_parameters() {
-    (( $# == 6 )) || return 1
-    local underlay=$1 source=$2 remote=$3 port=$4 tunnel=$5 tun_source=$6
-    mvc24gc1_parameters "$underlay" "$source" "$remote" "$port" || return 1
+    (( $# == 7 )) || return 1
+    local underlay=$1 source=$2 remote=$3 port=$4 proto=$5 tunnel=$6 tun_source=$7
+    mvc24gc1_parameters "$underlay" "$source" "$remote" "$port" "$proto" || return 1
     mvc24gc11_valid_tunnel_ifname "$tunnel" &&
       [[ $tunnel != "$underlay" ]] && mvc24gc1_ipv4 "$tun_source" &&
       [[ $tun_source != "$source" ]] || return 1
@@ -42,16 +42,16 @@ mvc24gc11_parameters() {
 # Explicitly retains the existing pinned transport exception. No wildcard
 # WAN allow, no IPv6 allow, and NO changes to FORWARD, bridge or netdev hooks.
 mvc24gc11_write_candidate() {
-    (( $# == 7 )) || return 1
-    local underlay=$1 source=$2 remote=$3 port=$4 tunnel=$5 tun_source=$6 out=$7
-    mvc24gc11_parameters "$underlay" "$source" "$remote" "$port" "$tunnel" "$tun_source" || return 1
+    (( $# == 8 )) || return 1
+    local underlay=$1 source=$2 remote=$3 port=$4 proto=$5 tunnel=$6 tun_source=$7 out=$8
+    mvc24gc11_parameters "$underlay" "$source" "$remote" "$port" "$proto" "$tunnel" "$tun_source" || return 1
     [[ -f $out && ! -L $out && -O $out && ! -s $out &&
        $(stat -c '%a:%h' -- "$out") == '600:1' ]] || return 1
     {
         printf '%s\n' 'flush chain inet mvc_preclone_quarantine output_deny'
         printf '%s\n' 'add rule inet mvc_preclone_quarantine output_deny oifname "lo" accept'
         printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip protocol udp udp sport 68 udp dport 67 accept\n' "$underlay"
-        printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s tcp dport %s accept\n' "$underlay" "$source" "$remote" "$port"
+        printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s %s dport %s accept\n' "$underlay" "$source" "$remote" "$proto" "$port"
         printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s accept\n' "$tunnel" "$tun_source"
     } > "$out"
 }
@@ -61,12 +61,12 @@ mvc24gc11_write_candidate() {
 # IPv6 and physical-interface exceptions. Numeric EtherType ARP compatibility
 # is identical to kernel-confirmed C1 (symbolic, 2054, byte-swapped 1544).
 mvc24gc11_postshape_observation() {
-    (( $# == 7 )) || return 1
-    local file=$1 underlay=$2 source=$3 remote=$4 port=$5 tunnel=$6 tun_source=$7
-    mvc24gc11_parameters "$underlay" "$source" "$remote" "$port" "$tunnel" "$tun_source" || return 1
+    (( $# == 8 )) || return 1
+    local file=$1 underlay=$2 source=$3 remote=$4 port=$5 proto=$6 tunnel=$7 tun_source=$8
+    mvc24gc11_parameters "$underlay" "$source" "$remote" "$port" "$proto" "$tunnel" "$tun_source" || return 1
     [[ -f $file && ! -L $file ]] || return 1
     jq -e --arg iface "$underlay" --arg src "$source" --arg dst "$remote" \
-       --argjson port "$port" --arg tun "$tunnel" --arg tun_src "$tun_source" '
+       --argjson port "$port" --arg proto "$proto" --arg tun "$tunnel" --arg tun_src "$tun_source" '
        def matchv($left;$right): {match:{op:"==",left:$left,right:$right}};
        def meta($key): {meta:{key:$key}};
        def payload($protocol;$field): {payload:{protocol:$protocol,field:$field}};
@@ -123,7 +123,7 @@ mvc24gc11_postshape_observation() {
              {accept:null}];3;"udp") and
           expr($out[2];[matchv(meta("oifname");$iface),
              matchv(payload("ip";"saddr");$src),matchv(payload("ip";"daddr");$dst),
-             matchv(payload("tcp";"dport");$port),{accept:null}];3;"tcp") and
+             matchv(payload($proto;"dport");$port),{accept:null}];3;$proto) and
           expr($out[3];[matchv(meta("oifname");$tun),
              matchv(payload("ip";"saddr");$tun_src),{accept:null}];1;"none")) and
        (rules("netdev";"mvc_preclone_underlay";"lowerdev_deny") as $dev|
@@ -131,8 +131,8 @@ mvc24gc11_postshape_observation() {
           expr($dev[1];[matchv(payload("udp";"sport");68),
              matchv(payload("udp";"dport");67),{accept:null}];3;"udp") and
           expr($dev[2];[matchv(payload("ip";"saddr");$src),
-             matchv(payload("ip";"daddr");$dst),matchv(payload("tcp";"dport");$port),
-             {accept:null}];3;"tcp"))
+             matchv(payload("ip";"daddr");$dst),matchv(payload($proto;"dport");$port),
+             {accept:null}];3;$proto))
     ' "$file" >/dev/null 2>&1
 }
 
@@ -171,11 +171,11 @@ mvc24gc11_candidate_after_c9() {
     [[ -n $nm1 && $nm1 == "$nm2" && $nm1 == "${MVC24GC6_NM_SNAPSHOT:-}" &&
        -n $route1 && $route1 == "$route2" && $route1 == "${MVC24GC6_ROUTE_SNAPSHOT:-}" ]] || return 1
     IFS='|' read -r underlay source tunnel tun_source <<< "$route1"
-    mvc24gc11_parameters "$underlay" "$source" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$tunnel" "$tun_source" &&
+    mvc24gc11_parameters "$underlay" "$source" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$tunnel" "$tun_source" &&
        [[ $underlay == "$MVC24GC3_IFACE" && $source == "$MVC24GC3_SOURCE" ]] || return 1
     mvc24gc5_guard_witness && mvc24gc5_prepared_profile_witness &&
        mvc24gc3_transition_records_valid && mvc24gc7_read_intent || return 1
-    mvc24gc11_write_candidate "$underlay" "$source" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$tunnel" "$tun_source" "$out" || return 1
+    mvc24gc11_write_candidate "$underlay" "$source" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$tunnel" "$tun_source" "$out" || return 1
     MVC24GC11_TUNNEL=$tunnel MVC24GC11_TUNNEL_SOURCE=$tun_source
     MVC24GC11_STAGE=prospective-ipv4-host-tunnel-output-only-no-commit-authority
 }

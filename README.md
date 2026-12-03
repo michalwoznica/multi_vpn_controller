@@ -89,6 +89,8 @@ The four modes are:
 - **Split WireGuard only** — WireGuard AllowedIPs use WireGuard while ordinary Internet remains on the physical connection.
 - **Combined** — ordinary Internet and DNS use OpenVPN while WireGuard AllowedIPs use WireGuard in parallel.
 
+Current OpenVPN admission supports both TCP and UDP transport within a deliberately conservative NetworkManager source-profile shape. Remote endpoints must be numeric IPv4 addresses with explicit per-entry ports and one unambiguous profile-wide transport; hostname/IPv6 endpoints, a separate global port, per-entry protocol overrides and mixed transports remain outside the supported boundary. See [OPERATIONS.md](OPERATIONS.md) for the exact profile-shape rules.
+
 IPv6 Internet traffic is blocked during protected sessions. MVC uses nftables and authenticated same-boot runtime state to avoid silently falling back to an unprotected path.
 
 ## Boot policy

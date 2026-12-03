@@ -60,7 +60,8 @@ mvc24gc2_derivative_format() {
         ((.data[0].connection.secondaries // {type:"as",data:[]}).data == []) and
         .data[0].vpn["service-type"] == {type:"s",data:"org.freedesktop.NetworkManager.openvpn"} and
         .data[0].vpn.data.type == "a{ss}" and
-        .data[0].vpn.data.data["proto-tcp"] == "yes" and
+        (((.data[0].vpn.data.data["proto-tcp"] // "no") == "yes") or
+         ((.data[0].vpn.data.data["proto-tcp"] // "no") == "no")) and
         .data[0].vpn.data.data["remote-random"] == "no" and
         ((.data[0].vpn.data.data["remote-random-hostname"] // "no") == "no") and
         .data[0].vpn.data.data.dev == "tun-vpnks" and
@@ -69,7 +70,8 @@ mvc24gc2_derivative_format() {
         (.data[0].vpn|has("secrets")|not)
     ' -- "$file" >/dev/null 2>&1 || return 1
     mvc24op_candidate_plan "$file" 1 >/dev/null || return 1
-    [[ ${MVC24OP_CANDIDATE_COUNT:-} == 1 && ${MVC24OP_CANDIDATE_PROTO:-} == tcp ]]
+    [[ ${MVC24OP_CANDIDATE_COUNT:-} == 1 &&
+       ( ${MVC24OP_CANDIDATE_PROTO:-} == tcp || ${MVC24OP_CANDIDATE_PROTO:-} == udp ) ]]
 }
 
 # iproute2 commonly serialises the route-get source as "prefsrc", while
@@ -100,15 +102,15 @@ mvc24gc2_route_witness() {
 # source. The endpoint comes from fresh authenticated NM GetSettings snapshots,
 # checked against the fingerprint captured during the A3 hardening readback.
 mvc24gc2_endpoint_witness() {
-    (( $# == 4 )) || return 1
-    local iface=$1 source=$2 remote=$3 port=$4
+    (( $# == 5 )) || return 1
+    local iface=$1 source=$2 remote=$3 port=$4 proto=$5
     declare -F mvc24gc1_parameters >/dev/null &&
         declare -F mvc24ga3_capture_source >/dev/null &&
         declare -F mvc24ga3_capture_clone >/dev/null &&
         declare -F mvc24op_candidate_plan >/dev/null &&
         declare -F mvc24op_settings_fingerprint >/dev/null &&
         declare -F mvc24op_settings_equal_except_runtime_timestamp >/dev/null || return 1
-    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" || return 1
+    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" "$proto" || return 1
     [[ ${MVC24GA3_STAGE:-} == prepared-nonsecret-parity-only &&
        ${MVC24GA3_AUTHORITY:-} == none &&
        ${MVC24GA2_STATE:-} == quarantined-exact-nonsecret-settings-verified &&
@@ -150,7 +152,7 @@ mvc24gc2_endpoint_witness() {
         mvc24ga3_source_format "$scratch/source1.json" "$MVC24GA3_PREPARED_SOURCE_UUID" &&
             mvc24gc2_derivative_format "$scratch/clone1.json" "$MVC24GA3_PREPARED_CLONE_UUID" || success=0
         selected=${MVC24OP_CANDIDATE_ENDPOINT:-}
-        [[ $selected == "$remote:$port" ]] || success=0
+        [[ $selected == "$remote:$port" && ${MVC24OP_CANDIDATE_PROTO:-} == "$proto" ]] || success=0
     fi
     if (( success == 1 )); then
         mvc24gc2_route_witness "$iface" "$source" "$remote" &&
