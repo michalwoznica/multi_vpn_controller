@@ -1,3 +1,12 @@
+## MVC 2.4.6 OpenVPN UDP support — R3 exact-hash physical validation and release readiness
+
+- Physically validate the exact R2 executable SHA-256 `f6a470d89dcc896594afc83a03455b6c90dd4a6f5624d12bde5214ed0dbc79d4` after an authenticated update from the exact released MVC 2.4.5 controller. Installation identity and the pre-session MVC baseline were clean; both independent recovery tools remained byte-identical to 2.4.5.
+- Pass read-only combined admission with a real supported UDP OpenVPN source profile, then reach `DUAL SESSION ACTIVE` with parallel OpenVPN + WireGuard. Read-only verification observed `combined-protected`, B4 `3/3`, ordinary default routing and DNS through OpenVPN, WireGuard private routes, and the exact proto-186 WireGuard endpoint pin over the physical underlay.
+- Physically prove the R2 transport change rather than inferring it from route state: both the protected host-output guard and physical-underlay egress guard contained the selected OpenVPN endpoint exception as UDP, while the independent WireGuard endpoint exception remained UDP on its own authenticated endpoint/port.
+- Prove both data planes: a known responsive private host returned 4/4 replies through WireGuard, while ordinary Internet remained reachable through OpenVPN and external egress reflected the selected VPN exit country.
+- Normal authenticated `mvc disconnect` succeeded without recovery. Final `mvc verify` returned `observed_shape=baseline`, B4 `0/3`, no temporary managed profiles, no managed kernel links, no proto-186/proto-187 residue, no fixed live MVC runtime roots, ordinary Internet restored, and both recovery inspectors clean.
+- Release-readiness audit found no remaining 2.4.6 runtime/recovery blocker. This R3 checkpoint is documentation/evidence only: it documents the supported TCP/UDP OpenVPN source-profile boundary, records immutable authenticated OpenVPN transport in the public architecture/security model, and removes stale 2.4.5-development wording from operations. No source runtime, manifest, installer, test or recovery-tool input changes are required; the physically validated executable remains the exact R2 hash above.
+
 ## MVC 2.4.6 OpenVPN UDP support — R2 authenticated firewall lifecycle
 
 - Generalize the protected OpenVPN firewall lifecycle from a TCP-only endpoint exception to the authenticated OpenVPN transport established by R1. TCP and UDP now use the same exact-state bootstrap, established-tunnel, combined WireGuard + OpenVPN, shutdown/handback and reconciliation machinery; only the endpoint L4 protocol differs.

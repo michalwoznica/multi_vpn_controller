@@ -10,7 +10,7 @@ mkdir mktemp mv nft nmcli pgrep readlink realpath rm rmdir sed sha256sum
 sleep sort stat tr wc wg
 ```
 
-Command names are listed rather than distribution package names because package ownership differs across Linux distributions. Most of the longer list is ordinary base userspace; the explicit inventory exists so MVC can name a missing command before protected activation rather than discover it after mutation. OpenVPN modes additionally require NetworkManager OpenVPN support and a saved NetworkManager OpenVPN profile that MVC can use non-interactively.
+Command names are listed rather than distribution package names because package ownership differs across Linux distributions. Most of the longer list is ordinary base userspace; the explicit inventory exists so MVC can name a missing command before protected activation rather than discover it after mutation. OpenVPN modes additionally require NetworkManager OpenVPN support and a saved NetworkManager OpenVPN profile that MVC can use non-interactively. Both TCP and UDP are supported within MVC's constrained source-profile model; the exact accepted profile shape is documented in [OPERATIONS.md](OPERATIONS.md).
 
 The generated monolith also performs a smaller bootstrap check before materializing its private embedded resources in `/dev/shm`. Failed or successful lifecycle commands remove that scratch directory on process exit.
 

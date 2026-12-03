@@ -13,6 +13,8 @@ The main architectural layers are:
 
 The generated artifact is built from `source/build/monolith-runtime.manifest`. Manifest order is significant because later modules intentionally override selected functions from earlier layers.
 
+OpenVPN transport is part of authenticated session identity. Source/profile authentication establishes exact TCP or UDP before network mutation; the bootstrap transaction persists that transport as part of the exact nftables state, and later reconstruction regenerates/verifies the journaled firewall rather than guessing transport from current network state. The same authenticated transport is carried through established OpenVPN protection, combined WireGuard + OpenVPN protection, WireGuard removal back to OpenVPN-only protection, shutdown/handback and degraded-session reconciliation.
+
 Runtime state is ephemeral across reboot. MVC 2.4.x intentionally uses manual activation rather than an always-on early-boot service.
 
 Normal disconnect is an authenticated convergence operation. Connect/preflight admission remains intentionally strict, but teardown does not require the current physical/IPv4 topology to match the pre-connect snapshot. After MVC ownership is authenticated, teardown removes proven MVC-owned state and evaluates a final safety witness. Successful teardown retires MVC live authority; any later connect attempt must independently pass normal admission.
