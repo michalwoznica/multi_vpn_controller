@@ -1,0 +1,864 @@
+# MVC readability refactor — R1 stage and naming architecture inventory
+
+Status: **documentation / inventory only**  
+Runtime baseline: **Multi VPN Controller 2.4.6**  
+Runtime manifest SHA-256: `8a378c127aed2bcaa254fd5093fedd52a7bdc1f0def8386cfe3bf4d9488b10bf`  
+Validated executable SHA-256: `f6a470d89dcc896594afc83a03455b6c90dd4a6f5624d12bde5214ed0dbc79d4`
+
+## 1. Purpose
+
+MVC has accumulated a large amount of development-history vocabulary in production source. A maintainer currently needs to know internal project history such as `A3`, `B2`, `C13`, `C23T`, `D4`, `gc13`, `pube`, and `C23BF Stage 6` before many function, variable, module, comment, and diagnostic names become understandable.
+
+This checkpoint inventories that problem before any production rename occurs. It establishes a semantic model that can later be reviewed and used for small, mechanically bounded refactors.
+
+**Nothing in this document authorises a source-code rename.** Proposed names are candidates for discussion. Runtime behaviour, serialized records, diagnostics, recovery contracts, module order, and historical evidence remain unchanged in R1.
+
+## 2. Agreed naming principles
+
+The readability refactor should follow these rules:
+
+1. **Names describe meaning, not project identity.**
+   - `mvc24_*`, `MVC24_*`, and `wg23_*` should not merely become `mvc_*`, `MVC_*`, or `wg_*`.
+   - The replacement should say what a function does or what a value contains.
+   - Being in the MVC repository already establishes project ownership.
+
+2. **Release/version numbers do not belong in ordinary source symbols.**
+   - A software version may legitimately appear in release metadata or compatibility code.
+   - It should not be embedded in routine function/variable namespaces.
+
+3. **Historical gate/stage identifiers do not belong in the eventual production vocabulary.**
+   - `A1`, `B2`, `C13`, `C23T`, `D4`, etc. remain useful for mapping historical evidence during the migration.
+   - Production names should eventually describe the actual responsibility.
+
+4. **Standard technical abbreviations remain.**
+   These are concise and broadly understood by Linux/network programmers:
+   - `wg`
+   - `ovpn`
+   - `nft`
+   - `nm`
+   - `uuid`
+   - `sha`
+   - `ipv4`
+   - `dns`
+   - `iface`
+
+5. **Module filenames should describe responsibilities.**
+   - Final filenames should not depend on C-/D-/A-/B-style stage identifiers.
+   - A new maintainer should be able to infer the module purpose from the filename.
+
+6. **Weak local names are deliberately deferred.**
+   - Local variables such as `a`, `b`, `p`, `v`, etc. will eventually need review.
+   - They should not be mixed into the initial architecture/symbol rename because the volume would make review and regression isolation much harder.
+
+7. **Historical evidence remains historical evidence.**
+   - `.handoff/` development history should not be rewritten to pretend historical checkpoints used the future semantic vocabulary.
+   - Current production comments may be rewritten because they should describe current production code, not preserve project archaeology.
+
+8. **Persistent/authenticated formats are a separate compatibility problem.**
+   - Bash symbols and comments can often be renamed mechanically.
+   - Authenticated record magic, field names, journal formats, recovery-consumed schemas, and externally observed state strings must not be casually renamed with them.
+
+## 3. What the current runtime actually contains
+
+The 2.4.6 monolith manifest contains **49 ordered runtime modules**. Their order is security/runtime significant because later Bash definitions intentionally override earlier definitions.
+
+Across those 49 modules the audit found:
+
+- **807** Bash function definitions;
+- **786** distinct function names before final Bash override resolution;
+- **779** distinct `mvc24...` function names;
+- **7** distinct `wg23...` function names;
+- **332** distinct uppercase version-coded identifiers (`325 MVC24...` + `7 WG23...`);
+- **18** intentional function override chains whose final module owner is explicitly tested;
+- **773** production functions compared byte-for-byte by the structural-equivalence regression after six monolith-specific seam functions are excluded;
+- **508** occurrences of historical stage/checkpoint labels in runtime-module comments, covering **54 distinct labels**.
+
+The size of the namespace is why this should be refactored by semantic subsystem rather than with a single global search/replace.
+
+## 4. Two orders must not be confused
+
+### 4.1 Definition/composition order
+
+`source/build/monolith-runtime.manifest` defines the 49-module Bash load order. This order decides which definition wins when a function is intentionally overridden later.
+
+It is **not** the lifecycle a human should learn first.
+
+Changing module order merely to make the file list look more logical is outside the readability refactor unless separately proven safe.
+
+### 4.2 Runtime lifecycle order
+
+The operational lifecycle is driven by public coordinators and composition functions. A semantic documentation model should describe that execution flow directly.
+
+The following diagrams are the proposed human-facing view.
+
+## 5. Semantic lifecycle maps
+
+### 5.1 OpenVPN protected start
+
+```text
+read-only session/profile preflight
+        |
+        v
+host guard plan + owned guard transaction
+        |
+        v
+create temporary OVPN clone
+        |
+        v
+harden and authenticate prepared clone
+        |
+        v
+bind guard/profile/endpoint identity
+        |
+        v
+transition bootstrap guard to pinned OVPN transport endpoint
+        |
+        v
+credential metadata + temporary-clone custody checks
+        |
+        v
+publish activation intent
+        |
+        v
+activate OVPN through NetworkManager
+        |
+        v
+observe active NM/kernel IPv4 tunnel and routes
+        |
+        v
+construct protected OUTPUT policy
+        |
+        v
+verify DNS immediately before policy commit
+        |
+        v
+atomically commit protected OUTPUT policy
+        |
+        v
+observe protected DNS state
+        |
+        v
+OVPN protected session active
+```
+
+The historical stage sequence implementing this is not numerically linear. The main live composition is approximately:
+
+```text
+B1/B2 -> A1/A2/A3 -> C2/C1 -> C8/C14 -> C7(C5+C6)
+      -> C11 -> C18 -> C13 -> C16 -> protected OVPN
+```
+
+with `C3`, `C9`, and `C17` acting as composition/orchestration layers around those lower-level operations.
+
+That is exactly why stage numbers are a poor production vocabulary: the number sequence does not itself explain execution or responsibility.
+
+### 5.2 Combined OpenVPN + WireGuard start
+
+```text
+OpenVPN protected session active
+        |
+        v
+assess saved WG source profile
+        |
+        v
+construct parallel WG profile/route/firewall plan
+        |
+        v
+publish pinned temporary WG profile
+        |
+        v
+add physical-underlay /32 WG endpoint route
+        |
+        v
+extend protected guard for WG transport/private prefixes
+        |
+        v
+activate WG
+        |
+        v
+verify OVPN default path + WG private path
+        |
+        v
+combined protected session active
+```
+
+Historical mapping:
+
+```text
+D2 -> D3 -> D4
+```
+
+D2/D3 are largely assessment/planning inputs to the public preflight; D4 owns the live mutation and teardown sequence.
+
+### 5.3 Combined disconnect / convergence
+
+```text
+combined protected session
+        |
+        v
+install private-prefix hold routes
+        |
+        v
+stop WG
+        |
+        v
+restore OVPN-only protected guard
+        |
+        v
+remove WG endpoint route and temporary profile
+        |
+        v
+hand OVPN OUTPUT policy back to endpoint-only guard
+        |
+        v
+stop OVPN
+        |
+        v
+remove private-prefix hold routes
+        |
+        v
+release owned nft guard
+        |
+        v
+delete temporary OVPN clone
+        |
+        v
+archive/retire session journals and close lock
+        |
+        v
+baseline networking
+```
+
+The important current historical components are `D4`, `C19`, and `C23T`, coordinated by the public disconnect/reconciliation layer.
+
+### 5.4 Standalone protected WireGuard
+
+```text
+read-only WG/profile preflight
+        |
+        v
+publish session transaction
+        |
+        v
+prepare pinned temporary WG identity + endpoint route
+        |
+        v
+install standalone protected WG guard
+        |
+        v
+activate WG
+        |
+        v
+verify protected WG state
+        |
+        v
+protected WG session
+        |
+        v
+stop/reconcile/release owned state
+        |
+        v
+baseline
+```
+
+The current module calls this `C23BJ Stage 2`; that development label should eventually disappear from production naming.
+
+### 5.5 Standalone split WireGuard
+
+```text
+read-only WG/profile preflight
+        |
+        v
+publish session transaction / acquire split ownership
+        |
+        v
+prepare pinned temporary WG identity
+        |
+        v
+add owned physical-underlay WG endpoint route
+        |
+        v
+activate WG for profile-derived private prefixes only
+        |
+        v
+ordinary Internet remains on physical underlay
+        |
+        v
+split WG session
+        |
+        v
+stop WG + remove owned route/profile/session state
+        |
+        v
+baseline
+```
+
+This mode deliberately does **not** install the B2/B4 host kill-switch guard. The current production header calls it `C23BL Stage 3`.
+
+## 6. Current stage catalogue and semantic replacement candidates
+
+These are stage identifiers that still have a concrete implementation or active architectural role in the current runtime. Candidate semantic names are deliberately provisional.
+
+| Historical ID | Current responsibility | When used | Main module | Candidate semantic concept |
+|---|---|---|---|---|
+| A1 | Create an NM-native unsaved temporary OpenVPN clone | Protected OVPN preparation | `combined-operational-ovpn-native-clone-adapter.sh` | `ovpn_temporary_clone` |
+| A2 | Harden/read back the temporary OVPN derivative and bind it to source evidence | After A1, before activation | `combined-operational-ovpn-temporary-harden.sh` | `ovpn_clone_hardening` |
+| A3 | Compose A1+A2 while the host guard/identity evidence remains valid | Guarded OVPN preparation | `combined-operational-ovpn-guarded-prepare.sh` | `ovpn_profile_preparation` |
+| B1 | Read-only construction/validation of the host quarantine/guard plan | Before owned guard installation | `combined-operational-host-guard-plan.sh` | `host_guard_plan` |
+| B2 | Install/attest/reopen/close the owned host guard transaction and lock | Protected lifecycle foundation | `combined-operational-host-guard-transaction.sh` | `host_guard_transaction` |
+| B3 | Historical guard release stage referenced by B4, but no `gb3` implementation exists in current source | No confirmed current caller | **No implementation found** | **investigate before naming** |
+| B4 | Local admission/maintenance wrappers around guard scope, underlay and no-active-VPN checks | C4 preflight uses a subset; legacy install/release/status paths remain loaded | `combined-operational-host-guard-acceptance.sh` | `local_session_admission` / split by responsibility |
+| C1 | Change bootstrap quarantine from DHCP-only style guard to a guard that additionally permits the authenticated pinned OVPN transport endpoint | During guarded OVPN preparation; retained during OVPN stop handback | `combined-operational-c1-bootstrap-transition.sh` | `ovpn_endpoint_guard_transition` |
+| C2 | Bind held lock, guard state, prepared derivative, route and endpoint evidence | Around A3/C1 | `combined-operational-c2-identity-binding.sh` | `prepared_profile_identity_binding` or `guard_profile_witness` |
+| C3 | Orchestrate held B2 -> A3 -> C1 preparation and read-only reattachment | OVPN preparation transaction | `combined-operational-c3-held-lifecycle.sh` | `guarded_ovpn_preparation` |
+| C4 | Local root/read-only admission and OVPN source/profile preflight | Public OVPN/combined preflight; module also retains older interactive prepare path | `combined-operational-c4-local-admission.sh` | `ovpn_preflight` plus possible legacy-path separation |
+| C5 | Perform noninteractive NM OpenVPN activation after guarded preparation | Activation transaction | `combined-operational-c5-openvpn-activation.sh` | `ovpn_activation` |
+| C6 | Observe resulting active NM/kernel IPv4 tunnel and routes | Immediately after activation | `combined-operational-c6-active-tunnel-observation.sh` | `ovpn_active_route_observation` |
+| C7 | Publish activation intent, perform C5, observe C6, and reconcile ambiguous same-boot activation result | OVPN activation transaction | `combined-operational-c7-sameboot-activation-reconciliation.sh` | `ovpn_activation_transaction` / `ovpn_activation_reconciliation` |
+| C8 | Read-only check of NM credential-custody metadata | Before C7 activation | `combined-operational-c8-credential-custody-preflight.sh` | `ovpn_credential_custody_preflight` |
+| C9 | Orchestrate C3 -> C8 -> C14 -> C7 under the held guard lock | Higher-level OVPN activation sequence | `combined-operational-c9-held-activation-sequence.sh` | `ovpn_activation_sequence` |
+| C11 | Construct/verify the candidate OUTPUT policy that permits tunnel egress | After active OVPN observation, before nft commit | `combined-operational-c11-tunnel-egress-candidate.sh` | `ovpn_output_policy_plan` |
+| C13 | Journal and atomically commit the C11 OUTPUT transition | Protected OVPN transition | `combined-operational-c13-journalled-output-commit.sh` | `ovpn_output_policy_commit` |
+| C14 | Verify NM reports saved source + unsaved temporary derivative custody | Between C8 and C7 | `combined-operational-c14-nm-native-custody.sh` | `ovpn_temporary_clone_custody` |
+| C15 | Read-only reattachment/reconciliation for an interrupted C13 output transition | Recovery/reconciliation | `combined-operational-c15-output-reattachment.sh` | `ovpn_output_transition_reconciliation` |
+| C16 | Observe protected DNS readiness after the protected OUTPUT transition | After C13 | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn_protected_dns_observation` |
+| C17 | Orchestrate C9 -> C13(C18) -> C16 | Top-level protected OpenVPN start vertical | `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn_protected_start` |
+| C18 | Capture/recheck DNS, NM and route evidence immediately before C13 nft commit | Inside protected output commit | `combined-operational-c18-precommit-dns-gate.sh` | `ovpn_precommit_dns_verification` |
+| C19 | Hand OUTPUT back to the C1 endpoint-only guard, stop OVPN, verify post-state | Normal/reconciled OVPN shutdown | `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn_protected_stop` |
+| C23T | Release owned nft state, delete temporary clone, archive journals, close session; resume interrupted finalization | Final session convergence | `combined-operational-c23t-session-finalize.sh` | `session_finalization` |
+| D2 | Read-only semantic assessment of a saved WG profile | Combined and WG preflight | `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg_profile_assessment` |
+| D3 | Construct temporary WG profile, pinned endpoint-route and parallel-guard plan | Combined preflight/planning | `combined-operational-d3-wireguard-parallel-plan.sh` | `wg_parallel_plan` |
+| D4 | Publish/activate/verify/tear down live parallel WG while OVPN owns ordinary Internet | Combined live session | `combined-operational-d4-wireguard-parallel-live.sh` | `wg_parallel_session` |
+
+### 6.1 Missing numbers are not documentation gaps
+
+The current production source does not contain one active implementation for every integer between these labels. For example, there is no C10 or C12 module in the release manifest. The future semantic model should not preserve artificial gaps or numbering simply to mirror historical development.
+
+### 6.2 B3 requires investigation before any cleanup
+
+The loaded B4 module calls:
+
+```text
+mvc24gb3_release_once
+MVC24GB3_STAGE
+MVC24GB3_AUTHORITY
+```
+
+but the current `source/` tree contains no `mvc24gb3_*` definition. The B4 `install`, `release`, and `status` entrypoints themselves also have no callers elsewhere in current source.
+
+This is not evidence that B4 can simply be deleted. It is evidence that the B3/B4 maintenance surface must be classified as active, dormant, test-only, or dead code before semantic renaming. R1 makes no change.
+
+## 7. Historical checkpoint labels still present in production comments
+
+The runtime modules contain 508 references to 54 distinct historical labels:
+
+| Label | Comment occurrences | Classification |
+|---|---:|---|
+| A1 | 8 | Current stage identifier |
+| A2 | 8 | Current stage identifier |
+| A3 | 22 | Current stage identifier |
+| B1 | 6 | Current stage identifier |
+| B2 | 53 | Current stage identifier |
+| B3 | 3 | Legacy/unresolved stage reference |
+| B4 | 10 | Current/legacy mixed module identifier |
+| C1 | 58 | Current stage identifier |
+| C2 | 7 | Current stage identifier |
+| C3 | 31 | Current stage identifier |
+| C4 | 4 | Current stage identifier |
+| C5 | 13 | Current stage identifier |
+| C6 | 9 | Current stage identifier |
+| C7 | 27 | Current stage identifier |
+| C8 | 6 | Current stage identifier |
+| C9 | 13 | Current stage identifier |
+| C11 | 32 | Current stage identifier |
+| C13 | 30 | Current stage identifier |
+| C14 | 6 | Current stage identifier |
+| C15 | 2 | Current stage identifier |
+| C16 | 9 | Current stage identifier |
+| C17 | 6 | Current stage identifier |
+| C18 | 3 | Current stage identifier |
+| C19 | 22 | Current stage identifier |
+| C23T | 14 | Current finalization identifier |
+| D2 | 2 | Current stage identifier |
+| D3 | 3 | Current stage identifier |
+| D4 | 27 | Current stage identifier |
+| C23AE | 6 | Historical proof/provenance reference |
+| C23AG | 1 | Historical checkpoint associated with D2 |
+| C23AH | 1 | Historical checkpoint associated with D3 |
+| C23AI | 4 | Historical checkpoint associated with D4 |
+| C23AR | 3 | Historical private/proof provenance |
+| C23AT | 1 | Historical checkpoint in public read-only layer |
+| C23AU | 4 | Historical composition/driver provenance |
+| C23AX | 1 | Historical read-only correction provenance |
+| C23AY | 1 | Historical provenance |
+| C23BD | 1 | Historical checkpoint for partial-WG reconciliation |
+| C23BE | 5 | Historical public lifecycle checkpoint |
+| C23BF | 4 | Historical public hardening checkpoint |
+| C23BJ | 1 | Historical checkpoint for standalone protected WG |
+| C23BL | 1 | Historical checkpoint for split WG |
+| C23O | 1 | Historical provenance |
+| C23R | 2 | Historical OVPN composition provenance |
+| C23U | 9 | Historical OVPN live-mode provenance |
+| C24A | 3 | Historical OVPN-dropout reconciliation provenance |
+| Phase A | 2 | Obsolete development-phase wording |
+| Phase B | 4 | Obsolete development-phase wording |
+| Phase C | 6 | Obsolete development-phase wording |
+| Phase D | 2 | Obsolete development-phase wording |
+| Stage 2 | 2 | Historical standalone protected-WG label |
+| Stage 3 | 1 | Historical split-WG label |
+| Stage 6 | 4 | Historical public lifecycle hardening label |
+| Stage 7 | 4 | Historical early-OVPN reconciliation label |
+
+The future production comments should explain current invariants and responsibilities. Historical checkpoint names belong in development history or a migration cross-reference, not as the primary explanation of current code.
+
+## 8. Cryptic function namespace inventory
+
+The following table groups **distinct function names** in the exact 49-module runtime by their current prefix. It is intended to size future refactor phases; it is not a proposed one-to-one prefix replacement.
+
+| Current prefix | Distinct functions | Current semantic area | Rename direction |
+|---|---:|---|---|
+| `mvc24pube` | 72 | Incomplete/early OVPN public reconciliation | Name by observed/reconciled state and action |
+| `mvc24gd4` | 42 | Parallel WG live lifecycle | `wg_parallel_*` concepts |
+| `mvc24gc23t` | 39 | Session finalization/convergence | `session_finalization_*` / specific action |
+| `mvc24gwg` | 35 | Standalone protected WG lifecycle | `wg_protected_*` concepts |
+| `mvc24pubc` | 32 | Public connect coordinator | `connect_*` or mode-specific connect actions |
+| `mvc24pubd` | 32 | Public disconnect coordinator | `disconnect_*` / convergence action |
+| `mvc24gc19` | 22 | Protected OVPN stop | `ovpn_stop_*` / handback action |
+| `mvc24op` | 21 | **Mixed unrelated operational helpers** | Split by actual responsibility; do not mechanically preserve one prefix |
+| `mvc24gb2` | 20 | Host guard transaction/lock/journal | `host_guard_*` / `session_lock_*` |
+| `mvc24gco` | 20 | OVPN lifecycle composition | `ovpn_session_*` or direct action names |
+| `mvc24gws` | 20 | Standalone split WG | `wg_split_*` concepts |
+| `mvc24b` | 19 | Routing/firewall guard primitives | Name by nft/route policy responsibility |
+| `mvc24gc13` | 19 | Protected output policy commit | `ovpn_output_policy_*` |
+| `mvc24gc7` | 19 | OVPN activation intent/reconciliation | `ovpn_activation_*` |
+| `mvc24pubr` | 19 | Public partial-WG reconciliation | `wg_reconcile_*` / state-specific actions |
+| `mvc24gb1` | 18 | Host guard plan | `host_guard_plan_*` |
+| `mvc24ga3` | 16 | Guarded OVPN preparation | `ovpn_profile_preparation_*` |
+| `mvc24gc1` | 16 | Pinned OVPN endpoint guard transition | `ovpn_endpoint_guard_*` |
+| `mvc24gd2` | 16 | WG source profile assessment | `wg_profile_*` |
+| `mvc24gd3` | 16 | Parallel WG planning | `wg_parallel_plan_*` |
+| `mvc24pub` | 16 | Shared public read-only/session helpers | Name each helper by actual data/action; no generic project prefix |
+| `mvc24gc5` | 15 | OVPN NM activation | `ovpn_activation_*` |
+| `mvc24gb4` | 13 | Local guard admission/legacy maintenance | Split based on B4 dead/live-path analysis |
+| `mvc24gc11` | 13 | Tunnel output policy candidate | `ovpn_output_policy_plan_*` |
+| `mvc24gc3` | 13 | Held guarded OVPN preparation | `guarded_ovpn_preparation_*` |
+| `mvc24gc4` | 13 | Local OVPN admission/preflight | `ovpn_preflight_*` plus legacy-path names |
+| `mvc24ga` | 12 | NM-native temporary OVPN clone | `ovpn_temporary_clone_*` |
+| `mvc24g` | 11 | GDBus primitive adapter | `gdbus_*` |
+| `mvc24ga2` | 11 | Temporary OVPN clone hardening | `ovpn_clone_hardening_*` |
+| `mvc24gc15` | 11 | Interrupted output transition reattachment | `ovpn_output_reconcile_*` |
+| `mvc24gc18` | 11 | Precommit DNS evidence | `ovpn_precommit_dns_*` |
+| `mvc24gc2` | 11 | Guard/profile/endpoint identity binding | `prepared_profile_*` / witness-specific names |
+| `mvc24gc6` | 11 | Active tunnel/route observation | `ovpn_active_*` |
+| `mvc24n` | 11 | NetworkManager backend | `nm_*` |
+| `mvc24gc14` | 10 | Temporary clone custody witness | `ovpn_clone_custody_*` |
+| `mvc24gc16` | 10 | Protected DNS observation | `ovpn_protected_dns_*` |
+| `mvc24gc17` | 10 | Protected OVPN start orchestration | `ovpn_protected_start_*` |
+| `mvc24gc8` | 10 | Credential custody metadata preflight | `ovpn_credential_custody_*` |
+| `mvc24` | 9 | Generic CLI/profile helpers | Name by parser/value responsibility |
+| `mvc24c` | 9 | Read-only preflight/routing semantics | Name by concrete preflight responsibility |
+| `mvc24gc9` | 9 | Held activation sequence | `ovpn_activation_sequence_*` |
+| `mvc24ag2d` | 8 | Host DNS evidence | `host_dns_*` |
+| `mvc24d` | 8 | Protected DNS/resolution helpers | `dns_*` / endpoint-resolution-specific names |
+| `mvc24e` | 8 | Public dispatcher | `dispatch_*` / command-specific names |
+| `wg23` | 7 | WG peer parsing/endpoint helpers | `wg_peer_*` / `wg_endpoint_*` |
+| `mvc24gs` | 2 | GDBus GetSettings capture | `gdbus_settings_*` |
+| `mvc24gcu` | 1 | Historical/private live-admission hook | Investigate/remove or semantic name after caller analysis |
+
+### 8.1 Why no universal replacement prefix is proposed
+
+There should be no mechanical rule such as:
+
+```text
+mvc24gc13_* -> output_guard_*
+```
+
+for every function.
+
+A function such as an SHA validator, runtime-path accessor, policy constructor, post-state witness, or mutation command should be named for that specific responsibility. The table only defines semantic families so that future rename work can be bounded.
+
+### 8.2 Uppercase globals need the same treatment
+
+The runtime has 332 distinct uppercase version-coded identifiers. Future names should describe the value:
+
+```text
+MVC24GC23T_TOPOLOGY_DRIFT
+```
+
+should eventually become a name conveying “finalization topology drift” (exact spelling to be agreed), not merely `MVC_GC23T_TOPOLOGY_DRIFT`.
+
+Likewise:
+
+```text
+MVC24PUBC_OVPN_UUID
+```
+
+should eventually become a value-oriented name such as `CONNECT_OVPN_UUID` or another contextually precise alternative, depending on scope.
+
+Global renaming should follow function/stage vocabulary agreement rather than precede it.
+
+## 9. All 49 runtime modules: responsibility map
+
+This table records **manifest definition order**, not runtime execution order.
+
+| # | Current module | Semantic responsibility | Naming assessment |
+|---:|---|---|---|
+| 001 | `dual-session.sh` | CLI/mode/profile parsing and foundational session-state helpers | Filename is broad; comments are stale “Phase A development” wording |
+| 002 | `wireguard-peers.sh` | Strict WG multi-peer IPv4 endpoint parsing | Mostly semantic; internal `wg23*` namespace is version-coded |
+| 003 | `combined-routing-guard.sh` | Route/firewall guard primitives and policy rendering/validation | Semantic-ish filename; stale “Phase B offline development” comments |
+| 004 | `combined-dbus-gdbus-portable.sh` | Read-only typed GDBus primitive adapter | Responsibility is understandable; stale “not wired” comment |
+| 005 | `combined-dbus-gdbus-settings.sh` | Typed NM GetSettings capture/decoding support | Mostly semantic |
+| 006 | `combined-protected-dns.sh` | Protected WG endpoint-resolution and DNS safety helpers | Semantic-ish; stale “development only/not wired” comments |
+| 007 | `combined-activation-v2-openvpn-host-dns-evidence.sh` | Direct host/NSS DNS evidence used by protected OVPN flow | Version encoded in filename; header incorrectly claims not loaded |
+| 008 | `combined-operational-nm-owner-identity.sh` | NetworkManager D-Bus owner identity witness | Semantic |
+| 009 | `combined-operational-ovpn-remote-candidate-plan.sh` | Strict OVPN remote source-list validation and explicit endpoint candidate planning | Semantic filename; header still uses development step code `2B2C3F5` |
+| 010 | `combined-operational-ovpn-derivative-preview.sh` | Read-only typed projection of an OVPN source into prepared-derivative settings | Semantic filename; header uses `2B2C3F6` |
+| 011 | `combined-operational-preclone-quarantine-offline.sh` | Read-only nft shape validation/reference batch export used in guard preparation | Name contains historical/offline wording; header uses `Agent 4, Step 2B2C3F14` |
+| 012 | `combined-operational-host-guard-plan.sh` | B1 read-only host guard/quarantine plan | Filename already semantic; symbols/comments retain B1 |
+| 013 | `combined-operational-host-guard-transaction.sh` | B2 owned guard installation, lock, attestation and reattachment | Filename already semantic; symbols/comments retain B2 |
+| 014 | `combined-operational-host-guard-acceptance.sh` | B4 local scope/underlay/no-active-VPN admission plus dormant maintenance wrappers | Filename semantic but module has mixed active/legacy responsibilities and unresolved B3 reference |
+| 015 | `combined-operational-ovpn-native-clone-adapter.sh` | A1 NM-native temporary OVPN clone | Semantic filename; header/symbols retain A1 |
+| 016 | `combined-operational-ovpn-temporary-harden.sh` | A2 hardening/readback of temporary OVPN clone | Semantic filename; header/symbols retain A2 |
+| 017 | `combined-operational-ovpn-guarded-prepare.sh` | A3 guarded composition of clone + hardening | Semantic filename; header/symbols retain A3 |
+| 018 | `combined-operational-c1-bootstrap-transition.sh` | Transition bootstrap firewall to permit pinned OVPN transport endpoint | **Stage-coded filename; rename required** |
+| 019 | `combined-operational-c2-identity-binding.sh` | Bind lock/guard/prepared-profile/route/endpoint evidence | **Stage-coded filename; rename required** |
+| 020 | `combined-operational-c3-held-lifecycle.sh` | Orchestrate held guarded OVPN preparation and interrupted-transition observation | **Stage-coded and vague filename; rename required** |
+| 021 | `combined-operational-c5-openvpn-activation.sh` | NetworkManager OVPN activation under guarded authority | **Stage-coded filename; semantic tail is useful** |
+| 022 | `combined-operational-c6-active-tunnel-observation.sh` | Observe active OVPN NM/kernel IPv4 tunnel/routes | **Stage-coded filename; semantic tail is useful** |
+| 023 | `combined-operational-c7-sameboot-activation-reconciliation.sh` | OVPN activation intent, attempt and same-boot result reconciliation | **Stage-coded filename; semantic tail is useful** |
+| 024 | `combined-operational-c8-credential-custody-preflight.sh` | Read-only OVPN credential-custody metadata policy | **Stage-coded filename; semantic tail is useful** |
+| 025 | `combined-operational-c14-nm-native-custody.sh` | Witness NM source/temporary derivative custody | **Stage-coded filename; rename required** |
+| 026 | `combined-operational-c9-held-activation-sequence.sh` | Compose preparation/custody/activation under held guard | **Stage-coded and vague filename; rename required** |
+| 027 | `combined-operational-c11-tunnel-egress-candidate.sh` | Construct/verify candidate protected OVPN OUTPUT policy | **Stage-coded filename; rename required** |
+| 028 | `combined-operational-c16-protected-dns-acceptance.sh` | Read-only post-transition protected DNS observation | **Stage-coded filename; “acceptance” overstates responsibility; rename required** |
+| 029 | `combined-operational-c18-precommit-dns-gate.sh` | DNS/NM/route evidence immediately before nft commit | **Stage-coded filename; rename required** |
+| 030 | `combined-operational-c13-journalled-output-commit.sh` | Journalled atomic protected OVPN OUTPUT policy commit | **Stage-coded filename; rename required** |
+| 031 | `combined-operational-c15-output-reattachment.sh` | Read-only reconciliation of interrupted OUTPUT transition | **Stage-coded filename; rename required** |
+| 032 | `combined-operational-c17-held-openvpn-vertical.sh` | Top-level protected OVPN start orchestration | **Stage-coded and development-jargon filename; rename required** |
+| 033 | `combined-operational-c19-protected-openvpn-stop.sh` | Protected OVPN firewall handback + NM stop | **Stage-coded filename; semantic tail is useful** |
+| 034 | `combined-operational-c23t-session-finalize.sh` | Final guard release, clone deletion, journal archival and recovery | **Historical checkpoint in filename; rename required** |
+| 035 | `combined-operational-c4-local-admission.sh` | Current public OVPN preflight plus older interactive local prepare surface | **Stage-coded filename and mixed responsibilities; rename/split only after caller classification** |
+| 036 | `combined-preflight.sh` | General read-only preflight helpers | Semantic but broad; stale “Phase C” comment |
+| 037 | `combined-networkmanager-backend.sh` | NetworkManager profile/backend primitives | Semantic; stale “development only” comment |
+| 038 | `combined-operational-openvpn-composition.sh` | OVPN start/stop/finalize composition and admission overrides | Semantic filename; header dominated by C23R/C23U history |
+| 039 | `combined-operational-d2-wireguard-semantic-readonly.sh` | Strict saved WG profile assessment | **Stage-coded filename; rename required** |
+| 040 | `combined-operational-d3-wireguard-parallel-plan.sh` | Parallel WG profile/endpoint-route/guard plan | **Stage-coded filename; rename required** |
+| 041 | `combined-operational-d4-wireguard-parallel-live.sh` | Live combined-mode WG activation/verification/teardown | **Stage-coded filename; rename required** |
+| 042 | `combined-operational-wireguard-protected.sh` | Standalone protected WG lifecycle | Filename already reasonably semantic; header uses C23BJ Stage 2 |
+| 043 | `combined-operational-wireguard-split.sh` | Standalone WG split lifecycle | Filename already reasonably semantic; header uses C23BL Stage 3 |
+| 044 | `combined-operational-public-reconcile.sh` | Public reconciliation of authenticated partial WG startup/dropout | Semantic but broad; header uses C23BD |
+| 045 | `combined-operational-public-openvpn-early-reconcile.sh` | Reconcile incomplete OVPN start before/around activation intent | Semantic; header uses C23BE/C23BF Stage 7 |
+| 046 | `combined-operational-public-readonly.sh` | Public list/status/profile-identity read-only operations | Semantic; header uses C23AT/C23AX |
+| 047 | `combined-operational-public-connect.sh` | Public connect transaction and mode coordinators | Semantic; header uses C23BE/C23BF Stage 6 |
+| 048 | `combined-operational-public-disconnect.sh` | Fresh-process active/partial session reattachment and disconnect convergence | Semantic; header uses C23BE/C23BF Stage 6 |
+| 049 | `combined-controller-entry.sh` | CLI dispatcher | Semantic; comments still mention legacy internal namespace/v2.4 compatibility |
+
+## 10. Provisional stage-coded module rename map
+
+These are discussion candidates only.
+
+| Current filename | Candidate semantic filename |
+|---|---|
+| `combined-operational-c1-bootstrap-transition.sh` | `ovpn-endpoint-guard-transition.sh` |
+| `combined-operational-c2-identity-binding.sh` | `ovpn-prepared-profile-identity-binding.sh` |
+| `combined-operational-c3-held-lifecycle.sh` | `ovpn-guarded-preparation.sh` |
+| `combined-operational-c4-local-admission.sh` | `ovpn-local-admission.sh` or `ovpn-preflight.sh` after responsibility review |
+| `combined-operational-c5-openvpn-activation.sh` | `ovpn-activation.sh` |
+| `combined-operational-c6-active-tunnel-observation.sh` | `ovpn-active-route-observation.sh` |
+| `combined-operational-c7-sameboot-activation-reconciliation.sh` | `ovpn-activation-transaction.sh` or `ovpn-activation-reconciliation.sh` |
+| `combined-operational-c8-credential-custody-preflight.sh` | `ovpn-credential-custody-preflight.sh` |
+| `combined-operational-c9-held-activation-sequence.sh` | `ovpn-activation-sequence.sh` |
+| `combined-operational-c11-tunnel-egress-candidate.sh` | `ovpn-output-policy-plan.sh` |
+| `combined-operational-c13-journalled-output-commit.sh` | `ovpn-output-policy-commit.sh` |
+| `combined-operational-c14-nm-native-custody.sh` | `ovpn-temporary-clone-custody.sh` |
+| `combined-operational-c15-output-reattachment.sh` | `ovpn-output-transition-reconcile.sh` |
+| `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn-protected-dns-observation.sh` |
+| `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn-protected-start.sh` |
+| `combined-operational-c18-precommit-dns-gate.sh` | `ovpn-precommit-dns-verification.sh` |
+| `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn-protected-stop.sh` |
+| `combined-operational-c23t-session-finalize.sh` | `session-finalization.sh` |
+| `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg-profile-assessment.sh` |
+| `combined-operational-d3-wireguard-parallel-plan.sh` | `wg-parallel-plan.sh` |
+| `combined-operational-d4-wireguard-parallel-live.sh` | `wg-parallel-session.sh` |
+
+A separate decision is needed later about whether the common `combined-operational-` filename prefix itself adds useful information. R1 does **not** assume it should be removed.
+
+## 11. Production comments that currently misdescribe production code
+
+Several loaded runtime modules still present themselves as prototypes, offline experiments, or future integrations even though they are manifest-declared production inputs.
+
+Examples:
+
+| Module | Current misleading wording | Future direction |
+|---|---|---|
+| `dual-session.sh` | `Phase A (development library)` | Describe current CLI/session model responsibility |
+| `combined-routing-guard.sh` | `Phase B (OFFLINE DEVELOPMENT LIBRARY)` / `future integration` | Describe current route/nft guard primitives and invariants |
+| `combined-dbus-gdbus-portable.sh` | `OFFLINE MIGRATION WORK: not wired to the operational controller` | Describe current runtime GDBus adapter role |
+| `combined-protected-dns.sh` | `DEVELOPMENT COMPONENT ONLY: not wired to a live controller` | Describe current protected endpoint-resolution role |
+| `combined-activation-v2-openvpn-host-dns-evidence.sh` | `OFFLINE / READ ONLY. Not loaded by mvc.` | Describe actual loaded host DNS evidence role |
+| `combined-networkmanager-backend.sh` | `DEVELOPMENT COMPONENT ONLY: Never load/install on production networking.` | Describe current NM backend responsibility and mutation boundaries accurately |
+| `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
+| `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
+| `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
+| public connect/disconnect | `C23BE + C23BF Stage 6` | Describe current public transaction/convergence responsibilities |
+| early OVPN reconcile | `C23BE + C23BF Stage 7` | Describe current incomplete-start reconciliation |
+| protected WG | `C23BJ Stage 2` | Describe standalone protected WG lifecycle |
+| split WG | `C23BL Stage 3` | Describe standalone split WG lifecycle |
+
+This is a strong candidate for the first source-changing readability phase because comments can be corrected without changing symbol linkage or serialized formats. It should still be done in bounded groups and reviewed against current call sites.
+
+## 12. Historical names leaking into runtime states and diagnostics
+
+Not every historical-looking string is equally safe to change.
+
+The audit identifies three classes:
+
+### 12.1 Comments and human-facing diagnostic text
+
+These are generally the safest future cleanup targets. Examples include descriptions such as `C23BE`, `Stage 6`, and gate names printed only for human diagnostics.
+
+They should eventually describe semantic state, for example “OVPN endpoint guard” rather than “C1”, where no compatibility contract exists.
+
+### 12.2 Internal transient state values
+
+Values such as stage/status strings may be consumed across functions/tests within one runtime. They can often be renamed, but the consumer graph must be inventoried first.
+
+They should not be changed casually together with function renames because doing so makes regressions harder to isolate.
+
+### 12.3 Persistent authenticated records / recovery-consumed schemas
+
+These include record magic, journal fields, hashes over serialized evidence, and data consumed by independent recovery tools.
+
+They are protocol/schema work, not merely readability work.
+
+Some current fields still use historical labels such as `c1`, `c7`, `d4_intent_sha`, etc. Even where a semantic replacement would be nicer, those changes must be treated as an explicit schema migration with producer/consumer/recovery tests.
+
+**Recommendation:** leave persistent record formats untouched during the first symbol/module readability phases.
+
+## 13. Special cases requiring design decisions before renaming
+
+### 13.1 `mvc24op` is not one subsystem
+
+The `mvc24op*` family spans multiple operational helper responsibilities such as NM owner identity, OVPN remote planning/preview, and quarantine-related helpers.
+
+It should **not** become a single replacement family such as `operational_*`. Each helper should move into the semantic family of the data or action it represents.
+
+### 13.2 C4 mixes active preflight with older maintenance/admission surfaces
+
+The current public preflight genuinely calls C4 read-only checks, while the same module also contains older interactive/local prepare functions and authorization denials.
+
+Before module/function renaming, classify which C4 entrypoints are live, test seams, intentionally dormant, or dead. A later split may be cleaner than forcing one name over the mixed module.
+
+### 13.3 B4/B3 needs dead-code analysis
+
+As described above, B4 retains an undefined B3 release dependency in a currently uncalled maintenance path. That should be understood before naming or deleting anything.
+
+### 13.4 Intentional Bash overrides are architecture, not incidental duplication
+
+The structural-equivalence regression records 18 intentional override chains:
+
+```text
+mvc24ga2_capture_readback
+mvc24ga2_guard_witness
+mvc24ga2_source_witness
+mvc24ga_live_guard_witness
+mvc24ga_nm_source_witness
+mvc24ga_postclone_identity_hook
+mvc24ga_preclone_intent_hook
+mvc24gc13_admission_witness
+mvc24gc17_admission_witness
+mvc24gc19_admission_witness
+mvc24gc23t_admission_witness
+mvc24gc3_admission_witness
+mvc24gc5_admission_witness
+mvc24gc7_admission_witness
+mvc24gc9_admission_witness
+mvc24gco_enabled
+mvc24gd4_authority_witness
+mvc24gd4_post_openvpn_cleanup_witness
+```
+
+Any function rename involving these must preserve both the earlier definition(s) and the audited final owner in the same bounded checkpoint. Renaming only one side could silently change which function wins.
+
+### 13.5 Six monolith seam functions are deliberately excluded from the 773-function parity set
+
+The structural test excludes:
+
+```text
+mvc24gs_capture_settings
+mvc24gb2_batch_valid
+mvc24gc3_execute_once
+mvc24gwg_policy_file
+mvc24gc4_recovery_installed
+mvc24gc4_source_preview
+```
+
+Future rename work must update the structural test intentionally rather than assuming its function discovery is generic.
+
+## 14. What is deliberately deferred
+
+R1 proposes **no change** to the following:
+
+- weak/local variable names;
+- persistent record magic;
+- serialized journal field names;
+- recovery-tool schema contracts;
+- route protocol numbers or external system identities;
+- nftables runtime ownership names unless separately justified;
+- `.handoff/` historical evidence;
+- module load order;
+- intentional Bash override architecture;
+- large-function decomposition;
+- large-module splitting;
+- dead-code deletion;
+- public CLI behaviour;
+- security policy or networking semantics.
+
+These should not be mixed into initial naming checkpoints.
+
+## 15. Proposed semantic vocabulary
+
+This is the initial shared vocabulary to refine before source changes.
+
+### Core lifecycle nouns
+
+- `session`
+- `connect`
+- `disconnect`
+- `reconcile`
+- `finalization`
+- `preflight`
+- `admission`
+- `guard`
+- `policy`
+- `plan`
+- `intent`
+- `witness`
+- `observation`
+- `candidate`
+- `commit`
+- `handoff` / `handback`
+- `custody`
+- `clone`
+- `profile`
+
+### Networking/domain qualifiers
+
+- `ovpn`
+- `wg`
+- `nft`
+- `nm`
+- `dns`
+- `ipv4`
+- `iface`
+- `endpoint`
+- `underlay`
+- `tunnel`
+- `route`
+- `output`
+- `forward`
+
+### Action vocabulary
+
+Prefer verbs whose side effects are clear:
+
+- `read`
+- `capture`
+- `parse`
+- `validate`
+- `verify`
+- `observe`
+- `plan`
+- `prepare`
+- `publish`
+- `install`
+- `apply`
+- `commit`
+- `activate`
+- `stop`
+- `delete`
+- `release`
+- `archive`
+- `reconcile`
+
+Avoid vague development-history verbs such as “stage”, “gate”, “vertical”, or “phase” unless they genuinely describe a runtime concept.
+
+## 16. Suggested refactor boundaries for discussion
+
+These are **proposals only**, not an approved implementation plan.
+
+### Candidate R2 — production comments only
+
+- Correct loaded modules that still claim to be offline/development/not wired.
+- Replace current-production C23/Stage/Phase archaeology with semantic responsibility/invariant comments.
+- Preserve historical `.handoff` evidence unchanged.
+- No function/global/module/schema rename.
+
+### Candidate R3 — agree and document final semantic stage vocabulary
+
+- Resolve ambiguous candidates such as C2, C4, C7 and B4.
+- Decide whether `combined-operational-` remains a useful filename prefix.
+- Classify B3/B4 and other dormant surfaces before naming them.
+- No runtime change unless the user explicitly approves combining this with filename changes.
+
+### Candidate R4+ — semantic function renames, one subsystem at a time
+
+Possible small families:
+
+1. WG peer/parser helpers (`wg23*`);
+2. D2 WG profile assessment;
+3. D3 WG parallel planning;
+4. D4 WG parallel live lifecycle;
+5. A1/A2/A3 OVPN profile preparation;
+6. B1/B2 guard plan/transaction;
+7. individual C-stage OVPN families;
+8. public connect/disconnect/reconciliation families;
+9. dispatcher and generic helper families.
+
+Each family should be reviewed before implementation. No global `mvc24 -> ...` replacement should be attempted.
+
+### Later — globals
+
+Rename uppercase globals after their owning subsystem vocabulary has settled. This avoids choosing variable names against temporary function/module concepts.
+
+### Later — module filenames
+
+Once symbols inside a subsystem use semantic names, rename the module and update manifest/build/tests as a separately reviewable checkpoint.
+
+### Much later — local variables and structural decomposition
+
+Handle weak locals and large-function/module decomposition only after the architecture is readable enough to review those changes safely.
+
+## 17. Validation model for future no-behaviour-change phases
+
+For each bounded rename checkpoint, the expected proof should be chosen to match the scope. At minimum, likely candidates include:
+
+- Bash syntax over changed/affected files;
+- focused tests for the renamed subsystem;
+- structural-equivalence checks, updated deliberately where names change;
+- complete public regression suite at checkpoint boundaries;
+- deterministic monolith rebuild;
+- explicit audit of intentional override owners whenever an overridden function is renamed;
+- no persistent-format change unless that checkpoint explicitly declares a schema migration.
+
+Physical networking validation should not be repeated after every mechanical rename by default. Whether a larger accumulated readability boundary needs physical validation should be decided based on what changed and what the offline equivalence evidence can actually prove.
+
+## 18. R1 conclusions
+
+The primary readability problem is systemic but tractable:
+
+- production code uses development-history identifiers as architecture names;
+- version/project prefixes obscure rather than clarify semantic meaning;
+- module headers sometimes describe obsolete development status rather than current production responsibility;
+- several current filenames already contain useful semantic tails, so the refactor does not require reinventing every concept;
+- persistent records and recovery schemas must be kept separate from ordinary source-symbol cleanup;
+- the existing deterministic build and structural-equivalence machinery gives unusually strong support for small mechanical refactors;
+- B3/B4 and a few mixed-responsibility families need caller/dead-code analysis before naming decisions.
+
+The safest next step is **discussion of this inventory and the proposed semantic vocabulary**. No production rename should begin until the stage names and ambiguous subsystem boundaries are agreed.
+
+## 19. Suggested commit message for this checkpoint
+
+```text
+docs: map runtime stages and semantic naming model
+```
