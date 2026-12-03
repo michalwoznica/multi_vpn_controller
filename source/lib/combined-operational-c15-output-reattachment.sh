@@ -56,7 +56,7 @@ mvc24gc15_candidate_digest_valid() {
     if (umask 077; set -C; : > "$batch") &&
        [[ $(stat -c '%a:%h' -- "$batch") == 600:1 ]] &&
        mvc24gc11_write_candidate "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-           "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" \
+           "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" \
            "$MVC24GC11_TUNNEL_SOURCE" "$batch"; then
         actual=$(mvc24gc13_hash_file "$batch") || actual=''
         [[ $actual == "$expected" ]] && result=0
@@ -103,12 +103,12 @@ mvc24gc15_reconcile_locked() {
        cmp -s -- "$first" "$second"; then
         # Exactly one of these states may match. Do not use C5's precommit
         # guard witness here: it rejects a correctly committed C11 policy.
-        if mvc24gc1_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" &&
-           mvc24gc1_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT"; then
+        if mvc24gc1_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" &&
+           mvc24gc1_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO"; then
             pre=1
         fi
-        if mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" &&
-           mvc24gc11_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE"; then
+        if mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" &&
+           mvc24gc11_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE"; then
             post=1
         fi
         if (( pre + post == 1 )); then

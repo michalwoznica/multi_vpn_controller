@@ -380,9 +380,6 @@ mvc24spf_main() {
         preview_uuid=$(cat /proc/sys/kernel/random/uuid) || mvc24spf_fail 'cannot obtain temporary preview identity'
         mvc24op_preview_build "$first_json" "$preview_uuid" "$preview_json" ||
             mvc24spf_fail 'source unsupported for strict read-only derivative projection'
-        if [[ $action == --preview-operational && ${MVC24OP_PREVIEW_PROTO:-} != tcp ]]; then
-            mvc24spf_fail 'OpenVPN UDP transport is understood but not yet operationally enabled by the protected firewall lifecycle'
-        fi
         if [[ $action == --audit-auth-custody || $action == --audit-extra-flag-names || $action == --audit-challenge-flags || $action == --audit-material-readonly || $action == --triage-material-readonly || $action == --triage-root-material-readonly ]]; then
             mvc24op_auth_audit "$first_json" ||
                 mvc24spf_fail 'read-only credential/TLS metadata is unsupported'
@@ -479,7 +476,7 @@ mvc24spf_main() {
         fi
         printf 'RESULT: READ-ONLY SOURCE ASSESSMENT ONLY — NOT credential/option-parity proof, rendered profile, firewall or activation authority\n'
     else
-        mvc24spf_pass 'saved profile representation supports current strict IPv4:port and proto-tcp witness'
+        mvc24spf_pass 'saved profile representation supports current strict IPv4:port and authenticated UDP/TCP transport witness'
         printf 'RESULT: PASS — real saved OpenVPN profile shape compatible; NOT prepared-session authority or activation\n'
     fi
 }

@@ -145,9 +145,9 @@ else
 fi
 
 if declare -f mvc24gc4_source_preview | grep -Fq -- '--preview-operational'; then
-    ok 'modular C4 admission uses explicit operational transport gate'
+    ok 'modular C4 admission uses the operational transport preview path'
 else
-    bad 'modular C4 admission uses explicit operational transport gate'
+    bad 'modular C4 admission uses the operational transport preview path'
 fi
 
 printf 'RESULT: OpenVPN transport identity %d/%d checks passed\n' "$PASS" "$((PASS+FAIL))"

@@ -196,9 +196,9 @@ mvc24gc13_observe_postcommit() {
     mvc24gc13_intent_valid && mvc24gb2_root_scope && mvc24gb2_lock_valid &&
       mvc24gc3_transition_records_valid || return 1
     mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-      "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" &&
+      "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" &&
     mvc24gc11_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-      "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" || return 1
+      "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" || return 1
     pre=$(mvc24gb2_runtime) || return 1
     [[ $pre == /run/mvc-controller ]] || return 1
     foreign1=$(mvc24gb2_foreign_projection "$pre/prestate.json") || return 1

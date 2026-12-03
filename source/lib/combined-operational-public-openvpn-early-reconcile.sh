@@ -237,8 +237,8 @@ mvc24pube_preclone_guard_state_locked() {
     [[ $before == "$after" ]] || { rm -rf -- "$scratch"; return 1; }
     if mvc24gb2_poststate_valid "$a" "$MVC24PUBE_UNDERLAY" && mvc24gb2_poststate_valid "$b" "$MVC24PUBE_UNDERLAY"; then
         state=b2
-    elif (( entries == 10 )) && mvc24gc1_postshape_observation "$a" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" &&
-         mvc24gc1_postshape_observation "$b" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT"; then
+    elif (( entries == 10 )) && mvc24gc1_postshape_observation "$a" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" &&
+         mvc24gc1_postshape_observation "$b" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO"; then
         state=c1
     else
         rm -rf -- "$scratch"; return 1
@@ -621,7 +621,7 @@ mvc24pube_publish_handback_intent() {
     runtime=$(mvc24pube_runtime); plan=$(mvc24pube_plan_path); batch=$(mvc24pube_handback_batch_path); intent=$(mvc24pube_handback_intent_path) || return 1
     [[ ! -e $batch && ! -L $batch && ! -e $intent && ! -L $intent ]] || return 1
     tmp=$runtime/.early-handback.tmp; : > "$tmp" || return 1; chmod 600 -- "$tmp" || return 1
-    mvc24gc19_write_c1_handback "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$tmp" || return 1
+    mvc24gc19_write_c1_handback "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$tmp" || return 1
     nft --check --file "$tmp" >/dev/null 2>&1 || return 1
     chmod 400 -- "$tmp" || return 1; mv -T -- "$tmp" "$batch" || return 1
     plan_sha=$(mvc24pube_sha "$plan") || return 1; batch_sha=$(mvc24pube_sha "$batch") || return 1; boot=$(cat /proc/sys/kernel/random/boot_id) || return 1

@@ -11,6 +11,7 @@ TESTS=(
   test-bootstrap-resource-pin.sh
   test-runtime-seams.sh
   test-openvpn-transport-identity.sh
+  test-openvpn-transport-firewall.sh
   test-dependency-preflight-cleanup.sh
   test-verifier.sh
   test-cli-verify.sh

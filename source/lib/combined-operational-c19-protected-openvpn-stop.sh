@@ -21,20 +21,20 @@ mvc24gc19_authorize_secret_export() { return 1; }
 mvc24gc19_runtime() { printf '%s\n' /run/mvc-disconnect; }
 
 # Change ONLY host OUTPUT; restore the exact current C1 host shape: loopback,
-# narrow DHCPv4 client continuity, and the pinned OpenVPN TCP endpoint.
+# narrow DHCPv4 client continuity, and the pinned OpenVPN transport endpoint.
 # The inet FORWARD, bridge FORWARD and underlay netdev tables remain untouched.
 mvc24gc19_write_c1_handback() {
-    (( $# == 5 )) || return 1
-    local iface=$1 source=$2 remote=$3 port=$4 out=$5
-    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" || return 1
+    (( $# == 6 )) || return 1
+    local iface=$1 source=$2 remote=$3 port=$4 proto=$5 out=$6
+    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" "$proto" || return 1
     [[ -f $out && ! -L $out && -O $out && ! -s $out &&
        $(stat -c '%a:%h' -- "$out") == 600:1 ]] || return 1
     {
         printf '%s\n' 'flush chain inet mvc_preclone_quarantine output_deny'
         printf '%s\n' 'add rule inet mvc_preclone_quarantine output_deny oifname "lo" accept'
         printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip protocol udp udp sport 68 udp dport 67 accept\n' "$iface"
-        printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s tcp dport %s accept\n' \
-            "$iface" "$source" "$remote" "$port"
+        printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s %s dport %s accept\n' \
+            "$iface" "$source" "$remote" "$proto" "$port"
     } > "$out"
 }
 
@@ -50,15 +50,15 @@ mvc24gc19_kernel_witness() {
     case "$state" in
         c11)
             mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" &&
+                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" &&
             mvc24gc11_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" || return 1
+                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" || return 1
             ;;
         c1)
             mvc24gc1_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" &&
+                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" &&
             mvc24gc1_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" || return 1
+                "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" || return 1
             ;;
         *) return 1 ;;
     esac
@@ -321,7 +321,7 @@ mvc24gc19_execute_once() {
     batch=$scratch/handback.nft a=$scratch/first.json b=$scratch/second.json
     if ! (umask 077; set -C; : > "$batch") ||
        ! mvc24gc19_write_c1_handback "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-           "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$batch" ||
+           "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$batch" ||
        ! nft --check --file "$batch" >/dev/null 2>&1; then success=0; fi
     if (( success == 1 )); then
         nm=$(mvc24gc6_nm_ipv4_snapshot "$MVC24GC7_CLONE_UUID" "$MVC24GC7_NM_OWNER") || success=0

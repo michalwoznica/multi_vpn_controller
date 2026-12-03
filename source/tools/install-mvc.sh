@@ -93,6 +93,7 @@ readonly -a MVC24I_APPROVED_UPDATE_CONTROLLER_SHA256=(
     'c659143883ddf900ddba4aa4c6cd74edd761b820be5b1d51bb335cdcbf9c31db'
     '12f7ef2894392d60ade2f437a33a0a838f71ecfceaa0b45326e25335c143251b'
     '3f3f86c8c347a5021b16c646e9a72efc8dfccee96dc50637eee5ab17502c9566'
+    '59c2372f2f54133c5d73080981dc48d2e01ea4d9c22407389df976cbfbc715df'
 )
 
 # Recovery tools are independently authenticated package files.  When one is

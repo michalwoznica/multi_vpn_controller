@@ -537,11 +537,6 @@ mvc24mon_openvpn_source_preview() {
         [[ -f $path && ! -L $path && $(stat -c %a:%h -- "$path") == 600:1 ]] || break
         preview_uuid=$(cat /proc/sys/kernel/random/uuid) || break
         mvc24op_preview_build "$scratch/first.json" "$preview_uuid" "$path" || break
-        # Transport identity is generic in the planner/derivative layer, but
-        # the protected firewall lifecycle remains TCP-only until its separate
-        # transport-generalisation checkpoint is complete. Reject UDP here,
-        # before any B2/C1 mutation can occur.
-        [[ ${MVC24OP_PREVIEW_PROTO:-} == tcp ]] || break
         result=0
         break
     done

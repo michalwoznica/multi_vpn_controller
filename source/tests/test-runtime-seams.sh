@@ -160,7 +160,7 @@ preview_case() (
     mvc24mon_openvpn_source_preview "$uuid"
 )
 preview_case happy && ok 'internal preview accepts stable saved OpenVPN source and real derivative projection' || bad 'internal preview accepts stable saved OpenVPN source and real derivative projection'
-if ! preview_case happy "$udp_fixture"; then ok 'operational preflight rejects understood UDP before firewall transport support'; else bad 'operational preflight rejects understood UDP before firewall transport support'; fi
+if preview_case happy "$udp_fixture"; then ok 'operational preflight accepts authenticated UDP after firewall transport support'; else bad 'operational preflight accepts authenticated UDP after firewall transport support'; fi
 if ! preview_case unsaved; then ok 'internal preview rejects Unsaved=true'; else bad 'internal preview rejects Unsaved=true'; fi
 if ! preview_case object-drift; then ok 'internal preview rejects object-path drift'; else bad 'internal preview rejects object-path drift'; fi
 if ! preview_case snapshot-drift; then ok 'internal preview rejects GetSettings snapshot drift'; else bad 'internal preview rejects GetSettings snapshot drift'; fi

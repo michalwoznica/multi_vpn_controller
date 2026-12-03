@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate C1 — quarantined host -> pinned OpenVPN TCP underlay bootstrap.
+# Gate C1 — quarantined host -> pinned OpenVPN transport underlay bootstrap.
 # This library is NOT imported by the public controller/maintenance driver.
 # Both independent authority witnesses below are DENY by default. They must
 # never be overridden by environment variables or caller-supplied booleans.
@@ -34,40 +34,46 @@ mvc24gc1_port() {
     (( $# == 1 )) && [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$1 <= 65535 ))
 }
 
+mvc24gc1_transport() {
+    (( $# == 1 )) || return 1
+    [[ $1 == tcp || $1 == udp ]]
+}
+
 mvc24gc1_parameters() {
-    (( $# == 4 )) || return 1
+    (( $# == 5 )) || return 1
     mvc24gb1_valid_ifname "$1" && mvc24gc1_ipv4 "$2" &&
-       mvc24gc1_ipv4 "$3" && mvc24gc1_port "$4" && [[ $2 != "$3" ]]
+       mvc24gc1_ipv4 "$3" && mvc24gc1_port "$4" && mvc24gc1_transport "$5" &&
+       [[ $2 != "$3" ]]
 }
 
 # Exactly eight statements, in ONE nft --file transaction. Forwarding hooks
 # remain unchanged (drop). Base-chain policy remains drop, even on an error.
 # Explicit ARP is required for IPv4 next-hop discovery; not arbitrary IP/DNS.
 mvc24gc1_write_batch() {
-    (( $# == 5 )) || return 1
-    local iface=$1 source=$2 remote=$3 port=$4 out=$5
-    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" || return 1
+    (( $# == 6 )) || return 1
+    local iface=$1 source=$2 remote=$3 port=$4 proto=$5 out=$6
+    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" "$proto" || return 1
     [[ -f $out && ! -L $out && -O $out && ! -s $out &&
        $(stat -c '%a:%h' -- "$out") == '600:1' ]] || return 1
     {
         printf '%s\n' 'flush chain inet mvc_preclone_quarantine output_deny'
         printf '%s\n' 'add rule inet mvc_preclone_quarantine output_deny oifname "lo" accept'
         printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip protocol udp udp sport 68 udp dport 67 accept\n' "$iface"
-        printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s tcp dport %s accept\n' "$iface" "$source" "$remote" "$port"
+        printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s %s dport %s accept\n' "$iface" "$source" "$remote" "$proto" "$port"
         printf '%s\n' 'flush chain netdev mvc_preclone_underlay lowerdev_deny'
         printf '%s\n' 'add rule netdev mvc_preclone_underlay lowerdev_deny ether type arp accept'
         printf '%s\n' 'add rule netdev mvc_preclone_underlay lowerdev_deny ether type ip ip protocol udp udp sport 68 udp dport 67 accept'
-        printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s tcp dport %s accept\n' "$source" "$remote" "$port"
+        printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s %s dport %s accept\n' "$source" "$remote" "$proto" "$port"
     } > "$out"
 }
 
 mvc24gc1_batch_valid() {
-    (( $# == 5 )) || return 1
-    local expected=$5 scratch
+    (( $# == 6 )) || return 1
+    local expected=$6 scratch
     [[ -f $expected && ! -L $expected ]] || return 1
     scratch=$(mktemp "$(dirname -- "$expected")/.mvc-c1-verify.XXXXXXXX") || return 1
     chmod 600 "$scratch" || { rm -f "$scratch"; return 1; }
-    mvc24gc1_write_batch "$1" "$2" "$3" "$4" "$scratch" || { rm -f "$scratch"; return 1; }
+    mvc24gc1_write_batch "$1" "$2" "$3" "$4" "$5" "$scratch" || { rm -f "$scratch"; return 1; }
     cmp -s "$scratch" "$expected"
     local ok=$?
     rm -f "$scratch"
@@ -81,11 +87,11 @@ mvc24gc1_batch_valid() {
 # below strips only those precise narrowing matches (IPv4/TCP), never arbitrary
 # expressions, verdicts, or wildcard protocol values. A mismatch stays closed.
 mvc24gc1_postshape_observation() {
-    (( $# == 5 )) || return 1
-    local file=$1 iface=$2 source=$3 remote=$4 port=$5
-    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" || return 1
+    (( $# == 6 )) || return 1
+    local file=$1 iface=$2 source=$3 remote=$4 port=$5 proto=$6
+    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" "$proto" || return 1
     [[ -f $file && ! -L $file ]] || return 1
-    jq -e --arg iface "$iface" --arg src "$source" --arg dst "$remote" --argjson port "$port" '
+    jq -e --arg iface "$iface" --arg src "$source" --arg dst "$remote" --argjson port "$port" --arg proto "$proto" '
        def matchv($left;$right): {match:{op:"==",left:$left,right:$right}};
        def meta($key): {meta:{key:$key}};
        def payload($protocol;$field): {payload:{protocol:$protocol,field:$field}};
@@ -147,7 +153,7 @@ mvc24gc1_postshape_observation() {
           endpoint_expr($out[2];[matchv(meta("oifname");$iface),
             matchv(payload("ip";"saddr");$src),
             matchv(payload("ip";"daddr");$dst),
-            matchv(payload("tcp";"dport");$port),{accept:null}];"tcp")) and
+            matchv(payload($proto;"dport");$port),{accept:null}];$proto)) and
        (rules("netdev";"mvc_preclone_underlay";"lowerdev_deny") as $underlay |
           ($underlay|length)==3 and arp_expr($underlay[0]) and
           endpoint_expr($underlay[1];[
@@ -155,7 +161,7 @@ mvc24gc1_postshape_observation() {
           endpoint_expr($underlay[2];[
             matchv(payload("ip";"saddr");$src),
             matchv(payload("ip";"daddr");$dst),
-            matchv(payload("tcp";"dport");$port),{accept:null}];"tcp"))
+            matchv(payload($proto;"dport");$port),{accept:null}];$proto))
     ' "$file" >/dev/null 2>&1
 }
 
@@ -163,17 +169,17 @@ mvc24gc1_postshape_observation() {
 # after issuing the command, do not retry, delete any guard, or assume failure.
 # The root runtime remains for later independent reconciliation.
 mvc24gc1_transition_once() {
-    (( $# == 4 )) || return 1
+    (( $# == 5 )) || return 1
     [[ ${MVC24GC1_ATTEMPTED:-no} == no ]] || return 1
     MVC24GC1_ATTEMPTED=yes
     MVC24GC1_STAGE=blocked-unverified
     MVC24GC1_AUTHORITY=none
-    local iface=$1 source=$2 remote=$3 port=$4 dir scratch first second fbefore fafter
-    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" || return 1
+    local iface=$1 source=$2 remote=$3 port=$4 proto=$5 dir scratch first second fbefore fafter
+    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" "$proto" || return 1
     mvc24gb2_root_scope && mvc24gb2_lock_valid && mvc24gb2_attest || return 1
     [[ ${MVC24GB2_STAGE:-} == host-deny-all-attested-observation-only ]] || return 1
     [[ $(mvc24gb2_derive_iface) == "$iface" ]] || return 1
-    mvc24gc1_guard_witness && mvc24gc1_endpoint_witness "$iface" "$source" "$remote" "$port" || return 1
+    mvc24gc1_guard_witness && mvc24gc1_endpoint_witness "$iface" "$source" "$remote" "$port" "$proto" || return 1
     dir=$(mvc24gb2_runtime) || return 1
     [[ ! -e $dir/transition.nft && ! -L $dir/transition.nft &&
        ! -e $dir/transition-attempt && ! -L $dir/transition-attempt ]] || return 1
@@ -181,7 +187,7 @@ mvc24gc1_transition_once() {
     chmod 700 "$scratch" || return 1
     (umask 077; : > "$scratch/transition.nft") || return 1
     chmod 600 "$scratch/transition.nft" || return 1
-    mvc24gc1_write_batch "$iface" "$source" "$remote" "$port" "$scratch/transition.nft" || return 1
+    mvc24gc1_write_batch "$iface" "$source" "$remote" "$port" "$proto" "$scratch/transition.nft" || return 1
     nft --check --file "$scratch/transition.nft" >/dev/null 2>&1 || return 1
     first=$scratch/pre1.json; second=$scratch/pre2.json
     mvc24gb1_capture_nft "$first" && mvc24gb1_capture_nft "$second" &&
@@ -191,11 +197,11 @@ mvc24gc1_transition_once() {
     [[ $fbefore == "$fafter" ]] || return 1
     # Confirm ownership and provenance again before irreversible publication.
     mvc24gb2_attest && mvc24gc1_guard_witness &&
-        mvc24gc1_endpoint_witness "$iface" "$source" "$remote" "$port" || return 1
+        mvc24gc1_endpoint_witness "$iface" "$source" "$remote" "$port" "$proto" || return 1
     (umask 077; set -C; : > "$dir/transition.nft") || return 1
     chmod 400 "$dir/transition.nft" || return 1
     cp "$scratch/transition.nft" "$dir/transition.nft" || return 1
-    mvc24gc1_batch_valid "$iface" "$source" "$remote" "$port" "$dir/transition.nft" || return 1
+    mvc24gc1_batch_valid "$iface" "$source" "$remote" "$port" "$proto" "$dir/transition.nft" || return 1
     local boot prepared committed batch
     boot=$(cat /proc/sys/kernel/random/boot_id) || return 1
     prepared=$(sha256sum "$dir/prepare-intent") || return 1
@@ -211,7 +217,7 @@ mvc24gc1_transition_once() {
     mvc24gb1_capture_nft "$scratch/post1.json" &&
        mvc24gb1_capture_nft "$scratch/post2.json" &&
        cmp -s "$scratch/post1.json" "$scratch/post2.json" &&
-       mvc24gc1_postshape_observation "$scratch/post1.json" "$iface" "$source" "$remote" "$port" || return 1
+       mvc24gc1_postshape_observation "$scratch/post1.json" "$iface" "$source" "$remote" "$port" "$proto" || return 1
     fafter=$(mvc24gb2_foreign_projection "$scratch/post1.json") || return 1
     [[ $fbefore == "$fafter" ]] || return 1
     # Still not a security-admitting witness: exact kernel rule expressions and

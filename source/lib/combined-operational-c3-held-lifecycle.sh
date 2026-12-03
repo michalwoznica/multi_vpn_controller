@@ -11,7 +11,7 @@ mvc24gc3_reset() {
     MVC24GC3_ATTEMPTED=no
     MVC24GC3_STAGE=unverified
     MVC24GC3_AUTHORITY=none
-    MVC24GC3_IFACE= MVC24GC3_SOURCE= MVC24GC3_REMOTE= MVC24GC3_PORT=
+    MVC24GC3_IFACE= MVC24GC3_SOURCE= MVC24GC3_REMOTE= MVC24GC3_PORT= MVC24GC3_PROTO=
 }
 
 mvc24gc3_admission_witness() { return 1; }
@@ -26,11 +26,12 @@ mvc24gc3_authorize_secret_export() { return 1; }
 mvc24gc3_discover_candidate() {
     (( $# == 1 )) || return 1
     local iface=$1 endpoint=${MVC24OP_CANDIDATE_ENDPOINT:-}
-    local remote port route_a route_b source
+    local remote port proto route_a route_b source
     [[ $endpoint =~ ^([0-9.]+):([0-9]+)$ ]] || return 1
     remote=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]}
     mvc24gc1_ipv4 "$remote" && mvc24gc1_port "$port" || return 1
-    [[ ${MVC24OP_CANDIDATE_PROTO:-} == tcp ]] || return 1
+    proto=${MVC24OP_CANDIDATE_PROTO:-}
+    mvc24gc1_transport "$proto" || return 1
     route_a=$(ip -j -4 route get "$remote" 2>/dev/null) || return 1
     route_b=$(ip -j -4 route get "$remote" 2>/dev/null) || return 1
     [[ -n $route_a && $route_a == "$route_b" ]] || return 1
@@ -39,10 +40,10 @@ mvc24gc3_discover_candidate() {
            (.[0].prefsrc // .[0].src // empty)
        else empty end
     ' <<< "$route_a") || return 1
-    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" &&
+    mvc24gc1_parameters "$iface" "$source" "$remote" "$port" "$proto" &&
         mvc24gc2_route_snapshot_matches "$route_a" "$iface" "$source" "$remote" || return 1
     MVC24GC3_IFACE=$iface MVC24GC3_SOURCE=$source
-    MVC24GC3_REMOTE=$remote MVC24GC3_PORT=$port
+    MVC24GC3_REMOTE=$remote MVC24GC3_PORT=$port MVC24GC3_PROTO=$proto
 }
 
 # A single, root-held transaction. The DENY witness makes this safe to
@@ -70,10 +71,10 @@ mvc24gc3_execute_once() {
     MVC24GC3_STAGE=quarantine-with-a3-prepared
     mvc24gc2_guard_witness && mvc24gc3_discover_candidate "$iface" || return 1
     mvc24gc2_endpoint_witness "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-        "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" || return 1
+        "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" || return 1
     MVC24GC3_STAGE=c1-transition-attempted-uncertain
     mvc24gc1_transition_once "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
-        "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" || return 1
+        "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" || return 1
     # B2's deny-all observation intentionally no longer applies. Verify the
     # new policy against the persisted one-shot attempt and live kernel.
     mvc24gc3_post_c1_witness || return 1
@@ -85,7 +86,7 @@ mvc24gc3_execute_once() {
 # it is not a root, lock or kernel witness and grants no permission.
 mvc24gc3_transition_payload_valid() {
     (( $# == 1 )) || return 1
-    local dir=$1 boot iface source remote port line
+    local dir=$1 boot iface source remote port proto line
     local -a recorded=() batch=()
     [[ -f $dir/transition-attempt && ! -L $dir/transition-attempt &&
        -f $dir/transition.nft && ! -L $dir/transition.nft ]] || return 1
@@ -103,14 +104,14 @@ mvc24gc3_transition_payload_valid() {
     # Extract ONLY from the exact position and strictly anchored grammar;
     # independently rebuild the entire batch byte-for-byte below.
     line=${batch[3]}
-    [[ $line =~ ^add\ rule\ inet\ mvc_preclone_quarantine\ output_deny\ oifname\ \"([a-zA-Z0-9_.-]+)\"\ ip\ saddr\ ([0-9.]+)\ ip\ daddr\ ([0-9.]+)\ tcp\ dport\ ([0-9]+)\ accept$ ]] || return 1
+    [[ $line =~ ^add\ rule\ inet\ mvc_preclone_quarantine\ output_deny\ oifname\ \"([a-zA-Z0-9_.-]+)\"\ ip\ saddr\ ([0-9.]+)\ ip\ daddr\ ([0-9.]+)\ (tcp|udp)\ dport\ ([0-9]+)\ accept$ ]] || return 1
     iface=${BASH_REMATCH[1]} source=${BASH_REMATCH[2]}
-    remote=${BASH_REMATCH[3]} port=${BASH_REMATCH[4]}
+    remote=${BASH_REMATCH[3]} proto=${BASH_REMATCH[4]} port=${BASH_REMATCH[5]}
     [[ $iface == "$(mvc24gb2_derive_iface)" ]] &&
-        mvc24gc1_parameters "$iface" "$source" "$remote" "$port" &&
-        mvc24gc1_batch_valid "$iface" "$source" "$remote" "$port" "$dir/transition.nft" || return 1
+        mvc24gc1_parameters "$iface" "$source" "$remote" "$port" "$proto" &&
+        mvc24gc1_batch_valid "$iface" "$source" "$remote" "$port" "$proto" "$dir/transition.nft" || return 1
     MVC24GC3_IFACE=$iface MVC24GC3_SOURCE=$source
-    MVC24GC3_REMOTE=$remote MVC24GC3_PORT=$port
+    MVC24GC3_REMOTE=$remote MVC24GC3_PORT=$port MVC24GC3_PROTO=$proto
 }
 
 mvc24gc3_transition_records_valid() {
@@ -142,9 +143,9 @@ mvc24gc3_post_c1_witness() {
        ! mvc24gb1_capture_nft "$second" ||
        ! cmp -s -- "$first" "$second" ||
        ! mvc24gc1_postshape_observation "$first" "$MVC24GC3_IFACE" \
-            "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" ||
+            "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" ||
        ! mvc24gc1_postshape_observation "$second" "$MVC24GC3_IFACE" \
-            "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT"; then
+            "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO"; then
         good=0
     fi
     if (( good == 1 )); then

@@ -122,8 +122,8 @@ mvc24gc5_guard_witness() {
     a=$scratch/first.json b=$scratch/second.json
     if ! mvc24gb1_capture_nft "$a" || ! mvc24gb1_capture_nft "$b" ||
        ! cmp -s -- "$a" "$b" ||
-       ! mvc24gc1_postshape_observation "$a" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" ||
-       ! mvc24gc1_postshape_observation "$b" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT"; then
+       ! mvc24gc1_postshape_observation "$a" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" ||
+       ! mvc24gc1_postshape_observation "$b" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO"; then
         good=0
     fi
     if (( good == 1 )); then

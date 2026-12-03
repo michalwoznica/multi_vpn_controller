@@ -241,6 +241,14 @@ else
     bad 'installer allowlist contains exact final v2.4.5 predecessor hash'
 fi
 
+# The exact committed current-development R1 artifact is an approved predecessor.
+V246_R1_SHA=59c2372f2f54133c5d73080981dc48d2e01ea4d9c22407389df976cbfbc715df
+if grep -Fq "'$V246_R1_SHA'" "$INSTALLER"; then
+    ok 'installer allowlist contains exact current-development R1 predecessor hash'
+else
+    bad 'installer allowlist contains exact current-development R1 predecessor hash'
+fi
+
 R2_CONTROLLER_SHA=12f7ef2894392d60ade2f437a33a0a838f71ecfceaa0b45326e25335c143251b
 if grep -Fq "'$R2_CONTROLLER_SHA'" "$INSTALLER"; then
     ok 'installer allowlist contains exact physically validated R2 controller predecessor'

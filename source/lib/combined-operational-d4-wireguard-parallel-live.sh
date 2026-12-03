@@ -155,20 +155,20 @@ mvc24gd4_publish_intent() {
 # installed or are being removed. Private destinations are therefore either
 # on vpnks-wg or fail-closed.
 mvc24gd4_write_parallel_guard_candidate() {
-    (( $# >= 11 )) || return 1
-    local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4
-    local ovpn_tunnel=$5 ovpn_source=$6 wg_tunnel=$7 wg_source=$8 wg_ip=$9 wg_port=${10} out=${11}
-    shift 11
+    (( $# >= 12 )) || return 1
+    local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4 ovpn_proto=$5
+    local ovpn_tunnel=$6 ovpn_source=$7 wg_tunnel=$8 wg_source=$9 wg_ip=${10} wg_port=${11} out=${12}
+    shift 12
     local prefix
-    mvc24gd3_guard_parameters "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port" \
+    mvc24gd3_guard_parameters "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port" "$ovpn_proto" \
       "$ovpn_tunnel" "$ovpn_source" "$wg_tunnel" "$wg_source" "$wg_ip" "$wg_port" "$@" || return 1
     [[ -f $out && ! -L $out && -O $out && ! -s $out && $(stat -c '%a:%h' -- "$out") == 600:1 ]] || return 1
     {
       printf '%s\n' 'flush chain inet mvc_preclone_quarantine output_deny'
       printf '%s\n' 'add rule inet mvc_preclone_quarantine output_deny oifname "lo" accept'
       printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip protocol udp udp sport 68 udp dport 67 accept\n' "$underlay"
-      printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s tcp dport %s accept\n' \
-        "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port"
+      printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s %s dport %s accept\n' \
+        "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_proto" "$ovpn_port"
       printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s udp dport %s accept\n' \
         "$underlay" "$underlay_source" "$wg_ip" "$wg_port"
       for prefix in "$@"; do
@@ -184,8 +184,8 @@ mvc24gd4_write_parallel_guard_candidate() {
       printf '%s\n' 'flush chain netdev mvc_preclone_underlay lowerdev_deny'
       printf '%s\n' 'add rule netdev mvc_preclone_underlay lowerdev_deny ether type arp accept'
       printf '%s\n' 'add rule netdev mvc_preclone_underlay lowerdev_deny ether type ip ip protocol udp udp sport 68 udp dport 67 accept'
-      printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s tcp dport %s accept\n' \
-        "$underlay_source" "$ovpn_ip" "$ovpn_port"
+      printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s %s dport %s accept\n' \
+        "$underlay_source" "$ovpn_ip" "$ovpn_proto" "$ovpn_port"
       printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s udp dport %s accept\n' \
         "$underlay_source" "$wg_ip" "$wg_port"
     } > "$out"
@@ -195,17 +195,17 @@ mvc24gd4_write_parallel_guard_candidate() {
 # only the three controller-owned tables and requires their complete shape;
 # foreign table preservation is checked separately against B2 prestate.
 mvc24gd4_parallel_guard_observation() {
-    (( $# >= 12 )) || return 1
-    local file=$1 underlay=$2 underlay_source=$3 ovpn_ip=$4 ovpn_port=$5
-    local ovpn_tunnel=$6 ovpn_source=$7 wg_tunnel=$8 wg_source=$9 wg_ip=${10} wg_port=${11}
-    shift 11
+    (( $# >= 13 )) || return 1
+    local file=$1 underlay=$2 underlay_source=$3 ovpn_ip=$4 ovpn_port=$5 ovpn_proto=$6
+    local ovpn_tunnel=$7 ovpn_source=$8 wg_tunnel=$9 wg_source=${10} wg_ip=${11} wg_port=${12}
+    shift 12
     local prefixes_json
     [[ -f $file && ! -L $file ]] || return 1
-    mvc24gd3_guard_parameters "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port" \
+    mvc24gd3_guard_parameters "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port" "$ovpn_proto" \
       "$ovpn_tunnel" "$ovpn_source" "$wg_tunnel" "$wg_source" "$wg_ip" "$wg_port" "$@" || return 1
     prefixes_json=$(printf '%s\n' "$@" | jq -R -s 'split("\n")|map(select(length>0))') || return 1
     jq -e --arg iface "$underlay" --arg src "$underlay_source" \
-      --arg od "$ovpn_ip" --argjson op "$ovpn_port" --arg ot "$ovpn_tunnel" --arg os "$ovpn_source" \
+      --arg od "$ovpn_ip" --argjson op "$ovpn_port" --arg opro "$ovpn_proto" --arg ot "$ovpn_tunnel" --arg os "$ovpn_source" \
       --arg wd "$wg_ip" --argjson wp "$wg_port" --arg wt "$wg_tunnel" --arg ws "$wg_source" \
       --argjson prefixes "$prefixes_json" '
       def m($l;$r): {match:{op:"==",left:$l,right:$r}};
@@ -263,22 +263,22 @@ mvc24gd4_parallel_guard_observation() {
         ($out|map(core)) ==
         ([ [m(meta("oifname");"lo"),{accept:null}],
            [m(meta("oifname");$iface),m(pay("udp";"sport");68),m(pay("udp";"dport");67),{accept:null}],
-           [m(meta("oifname");$iface),m(pay("ip";"saddr");$src),m(pay("ip";"daddr");$od),m(pay("tcp";"dport");$op),{accept:null}],
+           [m(meta("oifname");$iface),m(pay("ip";"saddr");$src),m(pay("ip";"daddr");$od),m(pay($opro;"dport");$op),{accept:null}],
            [m(meta("oifname");$iface),m(pay("ip";"saddr");$src),m(pay("ip";"daddr");$wd),m(pay("udp";"dport");$wp),{accept:null}] ] +
          ($prefixes|map([m(meta("oifname");$ot),m(pay("ip";"saddr");$os),m(pay("ip";"daddr");rhs(.)),{drop:null}])) +
          [ [m(meta("oifname");$ot),m(pay("ip";"saddr");$os),{accept:null}] ] +
          ($prefixes|map([m(meta("oifname");$wt),m(pay("ip";"saddr");$ws),m(pay("ip";"daddr");rhs(.)),{accept:null}]))) and
         proto_ok($out[0];"none") and proto_ok($out[1];"udp") and
-        proto_ok($out[2];"tcp") and proto_ok($out[3];"udp") and
+        proto_ok($out[2];$opro) and proto_ok($out[3];"udp") and
         all(range(4;($out|length)); proto_ok($out[.];"none"))) and
       (rules("inet";"mvc_preclone_quarantine";"forward_deny")|length)==0 and
       (rules("bridge";"mvc_preclone_bridge";"forward_deny")|length)==0 and
       (rules("netdev";"mvc_preclone_underlay";"lowerdev_deny") as $r |
         ($r|length)==4 and arp($r[0]) and
         ($r[1]|core)==[m(pay("udp";"sport");68),m(pay("udp";"dport");67),{accept:null}] and
-        ($r[2]|core)==[m(pay("ip";"saddr");$src),m(pay("ip";"daddr");$od),m(pay("tcp";"dport");$op),{accept:null}] and
+        ($r[2]|core)==[m(pay("ip";"saddr");$src),m(pay("ip";"daddr");$od),m(pay($opro;"dport");$op),{accept:null}] and
         ($r[3]|core)==[m(pay("ip";"saddr");$src),m(pay("ip";"daddr");$wd),m(pay("udp";"dport");$wp),{accept:null}] and
-        proto_ok($r[1];"udp") and proto_ok($r[2];"tcp") and proto_ok($r[3];"udp"))
+        proto_ok($r[1];"udp") and proto_ok($r[2];$opro) and proto_ok($r[3];"udp"))
     ' "$file" >/dev/null 2>&1
 }
 
@@ -367,7 +367,7 @@ mvc24gd4_dual_active_observed() {
     if ! mvc24gb1_capture_nft "$first" || ! mvc24gb1_capture_nft "$second" ||
        ! cmp -s -- "$first" "$second" ||
        ! mvc24gd4_parallel_guard_observation "$first" "$MVC24GD4_UNDERLAY" "$MVC24GD4_UNDERLAY_SOURCE" \
-          "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
+          "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
           "$MVC24GD4_TEMP_NAME" "$MVC24GD4_WG_SOURCE" "$MVC24GD4_ENDPOINT_IP" "$MVC24GD4_ENDPOINT_PORT" \
           "${MVC24GD4_ALLOWED_IPS[@]}" || ! mvc24gd4_foreign_policy_unchanged "$first"; then
         rm -rf -- "$scratch"; return 1
@@ -484,9 +484,9 @@ mvc24gd4_extend_guard() {
     (umask 077; : > "$batch") || { rm -rf -- "$scratch"; return 1; }
     chmod 600 -- "$batch" || { rm -rf -- "$scratch"; return 1; }
     if ! mvc24gb1_capture_nft "$before1" || ! mvc24gb1_capture_nft "$before2" || ! cmp -s -- "$before1" "$before2" ||
-       ! mvc24gc11_postshape_observation "$before1" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" ||
+       ! mvc24gc11_postshape_observation "$before1" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" ||
        ! mvc24gd4_foreign_policy_unchanged "$before1" ||
-       ! mvc24gd4_write_parallel_guard_candidate "$MVC24GD4_UNDERLAY" "$MVC24GD4_UNDERLAY_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" \
+       ! mvc24gd4_write_parallel_guard_candidate "$MVC24GD4_UNDERLAY" "$MVC24GD4_UNDERLAY_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" \
           "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" "$MVC24GD4_TEMP_NAME" "$MVC24GD4_WG_SOURCE" \
           "$MVC24GD4_ENDPOINT_IP" "$MVC24GD4_ENDPOINT_PORT" "$batch" "${MVC24GD4_ALLOWED_IPS[@]}" ||
        ! nft --check --file "$batch" >/dev/null 2>&1; then
@@ -497,7 +497,7 @@ mvc24gd4_extend_guard() {
     if ! nft --file "$batch" >/dev/null 2>&1; then rm -rf -- "$scratch"; return 1; fi
     if ! mvc24gb1_capture_nft "$after1" || ! mvc24gb1_capture_nft "$after2" || ! cmp -s -- "$after1" "$after2" ||
        ! mvc24gd4_parallel_guard_observation "$after1" "$MVC24GD4_UNDERLAY" "$MVC24GD4_UNDERLAY_SOURCE" \
-          "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
+          "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
           "$MVC24GD4_TEMP_NAME" "$MVC24GD4_WG_SOURCE" "$MVC24GD4_ENDPOINT_IP" "$MVC24GD4_ENDPOINT_PORT" \
           "${MVC24GD4_ALLOWED_IPS[@]}" || ! mvc24gd4_foreign_policy_unchanged "$after1"; then
         rm -rf -- "$scratch"; return 1
@@ -654,9 +654,9 @@ mvc24gd4_disconnect_wg() {
 }
 
 mvc24gd4_write_openvpn_restore_candidate() {
-    (( $# == 7 )) || return 1
-    local underlay=$1 source=$2 remote=$3 port=$4 tunnel=$5 tun_source=$6 out=$7
-    mvc24gc11_parameters "$underlay" "$source" "$remote" "$port" "$tunnel" "$tun_source" || return 1
+    (( $# == 8 )) || return 1
+    local underlay=$1 source=$2 remote=$3 port=$4 proto=$5 tunnel=$6 tun_source=$7 out=$8
+    mvc24gc11_parameters "$underlay" "$source" "$remote" "$port" "$proto" "$tunnel" "$tun_source" || return 1
     [[ -f $out && ! -L $out && -O $out && ! -s $out &&
        $(stat -c '%a:%h' -- "$out") == '600:1' ]] || return 1
 
@@ -665,7 +665,7 @@ mvc24gd4_write_openvpn_restore_candidate() {
     # netdev underlay egress chain. Restore both owner chains atomically so no
     # stale WG physical-egress exception survives after WG is down. Reuse C1's
     # exact underlay reconstruction, then append the proven C11 tunnel rule.
-    mvc24gc1_write_batch "$underlay" "$source" "$remote" "$port" "$out" || return 1
+    mvc24gc1_write_batch "$underlay" "$source" "$remote" "$port" "$proto" "$out" || return 1
     printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s accept\n' \
       "$tunnel" "$tun_source" >> "$out"
 }
@@ -681,10 +681,10 @@ mvc24gd4_restore_openvpn_guard() {
     chmod 600 -- "$batch" || { rm -rf -- "$scratch"; return 1; }
     if ! mvc24gb1_capture_nft "$before1" || ! mvc24gb1_capture_nft "$before2" || ! cmp -s -- "$before1" "$before2" ||
        ! mvc24gd4_parallel_guard_observation "$before1" "$MVC24GD4_UNDERLAY" "$MVC24GD4_UNDERLAY_SOURCE" \
-          "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
+          "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" \
           "$MVC24GD4_TEMP_NAME" "$MVC24GD4_WG_SOURCE" "$MVC24GD4_ENDPOINT_IP" "$MVC24GD4_ENDPOINT_PORT" \
           "${MVC24GD4_ALLOWED_IPS[@]}" || ! mvc24gd4_foreign_policy_unchanged "$before1" ||
-       ! mvc24gd4_write_openvpn_restore_candidate "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" \
+       ! mvc24gd4_write_openvpn_restore_candidate "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" \
           "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" "$batch" || ! nft --check --file "$batch" >/dev/null 2>&1; then
         rm -rf -- "$scratch"; return 1
     fi
@@ -692,7 +692,7 @@ mvc24gd4_restore_openvpn_guard() {
     MVC24GD4_STAGE=openvpn-guard-restore-outcome-uncertain
     if ! nft --file "$batch" >/dev/null 2>&1; then rm -rf -- "$scratch"; return 1; fi
     if ! mvc24gb1_capture_nft "$after1" || ! mvc24gb1_capture_nft "$after2" || ! cmp -s -- "$after1" "$after2" ||
-       ! mvc24gc11_postshape_observation "$after1" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" ||
+       ! mvc24gc11_postshape_observation "$after1" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" ||
        ! mvc24gd4_foreign_policy_unchanged "$after1"; then
         rm -rf -- "$scratch"; return 1
     fi
@@ -762,7 +762,7 @@ mvc24gd4_finish_teardown() {
     scratch=$(umask 077; mktemp -d /dev/shm/mvc-c23ai-final.XXXXXXXX) || return 1
     first=$scratch/first.json second=$scratch/second.json
     if ! mvc24gb1_capture_nft "$first" || ! mvc24gb1_capture_nft "$second" || ! cmp -s -- "$first" "$second" ||
-       ! mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" ||
+       ! mvc24gc11_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" "$MVC24GC11_TUNNEL" "$MVC24GC11_TUNNEL_SOURCE" ||
        ! mvc24gd4_foreign_policy_unchanged "$first"; then
         rm -rf -- "$scratch"; return 1
     fi

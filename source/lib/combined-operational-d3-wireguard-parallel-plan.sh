@@ -174,10 +174,10 @@ mvc24gd3_write_pinned_profile() {
 }
 
 mvc24gd3_guard_parameters() {
-    (( $# >= 10 )) || return 1
-    local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4
-    local ovpn_tunnel=$5 ovpn_source=$6 wg_tunnel=$7 wg_source=$8 wg_ip=$9 wg_port=${10}
-    shift 10
+    (( $# >= 11 )) || return 1
+    local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4 ovpn_proto=$5
+    local ovpn_tunnel=$6 ovpn_source=$7 wg_tunnel=$8 wg_source=$9 wg_ip=${10} wg_port=${11}
+    shift 11
     local prefix
     [[ $underlay =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ &&
        $underlay != lo && $underlay != "$ovpn_tunnel" && $underlay != "$wg_tunnel" ]] || return 1
@@ -185,6 +185,7 @@ mvc24gd3_guard_parameters() {
       wg23_validate_ipv4 "$ovpn_source" && wg23_validate_ipv4 "$wg_source" &&
       wg23_validate_ipv4 "$wg_ip" || return 1
     [[ $ovpn_port =~ ^[0-9]+$ && $wg_port =~ ^[0-9]+$ ]] || return 1
+    mvc24gc1_transport "$ovpn_proto" || return 1
     (( 10#$ovpn_port >= 1 && 10#$ovpn_port <= 65535 && 10#$wg_port >= 1 && 10#$wg_port <= 65535 )) || return 1
     [[ $ovpn_tunnel == tun-vpnks ]] || return 1
     mvc24gd3_valid_temp_ifname "$wg_tunnel" && [[ $wg_tunnel != "$underlay" ]] || return 1
@@ -203,12 +204,12 @@ mvc24gd3_guard_parameters() {
 # to the selected profile's AllowedIPs. Netdev gets ARP plus the two pinned
 # physical transport endpoints. FORWARD/bridge remain untouched/default-drop.
 mvc24gd3_write_parallel_guard_candidate() {
-    (( $# >= 11 )) || return 1
-    local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4
-    local ovpn_tunnel=$5 ovpn_source=$6 wg_tunnel=$7 wg_source=$8 wg_ip=$9 wg_port=${10} out=${11}
-    shift 11
+    (( $# >= 12 )) || return 1
+    local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4 ovpn_proto=$5
+    local ovpn_tunnel=$6 ovpn_source=$7 wg_tunnel=$8 wg_source=$9 wg_ip=${10} wg_port=${11} out=${12}
+    shift 12
     local prefix
-    mvc24gd3_guard_parameters "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port" \
+    mvc24gd3_guard_parameters "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port" "$ovpn_proto" \
       "$ovpn_tunnel" "$ovpn_source" "$wg_tunnel" "$wg_source" "$wg_ip" "$wg_port" "$@" || return 1
     [[ -f $out && ! -L $out && -O $out && ! -s $out &&
        $(stat -c '%a:%h' -- "$out") == 600:1 ]] || return 1
@@ -216,8 +217,8 @@ mvc24gd3_write_parallel_guard_candidate() {
       printf '%s\n' 'flush chain inet mvc_preclone_quarantine output_deny'
       printf '%s\n' 'add rule inet mvc_preclone_quarantine output_deny oifname "lo" accept'
       printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip protocol udp udp sport 68 udp dport 67 accept\n' "$underlay"
-      printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s tcp dport %s accept\n' \
-        "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_port"
+      printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s %s dport %s accept\n' \
+        "$underlay" "$underlay_source" "$ovpn_ip" "$ovpn_proto" "$ovpn_port"
       printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s ip daddr %s udp dport %s accept\n' \
         "$underlay" "$underlay_source" "$wg_ip" "$wg_port"
       printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s accept\n' \
@@ -229,8 +230,8 @@ mvc24gd3_write_parallel_guard_candidate() {
       printf '%s\n' 'flush chain netdev mvc_preclone_underlay lowerdev_deny'
       printf '%s\n' 'add rule netdev mvc_preclone_underlay lowerdev_deny ether type arp accept'
       printf '%s\n' 'add rule netdev mvc_preclone_underlay lowerdev_deny ether type ip ip protocol udp udp sport 68 udp dport 67 accept'
-      printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s tcp dport %s accept\n' \
-        "$underlay_source" "$ovpn_ip" "$ovpn_port"
+      printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s %s dport %s accept\n' \
+        "$underlay_source" "$ovpn_ip" "$ovpn_proto" "$ovpn_port"
       printf 'add rule netdev mvc_preclone_underlay lowerdev_deny ip saddr %s ip daddr %s udp dport %s accept\n' \
         "$underlay_source" "$wg_ip" "$wg_port"
     } > "$out"
