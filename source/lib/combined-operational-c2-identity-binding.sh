@@ -60,7 +60,8 @@ mvc24gc2_derivative_format() {
         ((.data[0].connection.secondaries // {type:"as",data:[]}).data == []) and
         .data[0].vpn["service-type"] == {type:"s",data:"org.freedesktop.NetworkManager.openvpn"} and
         .data[0].vpn.data.type == "a{ss}" and
-        .data[0].vpn.data.data["proto-tcp"] == "yes" and
+        (((.data[0].vpn.data.data["proto-tcp"] // "no") == "yes") or
+         ((.data[0].vpn.data.data["proto-tcp"] // "no") == "no")) and
         .data[0].vpn.data.data["remote-random"] == "no" and
         ((.data[0].vpn.data.data["remote-random-hostname"] // "no") == "no") and
         .data[0].vpn.data.data.dev == "tun-vpnks" and
@@ -69,7 +70,8 @@ mvc24gc2_derivative_format() {
         (.data[0].vpn|has("secrets")|not)
     ' -- "$file" >/dev/null 2>&1 || return 1
     mvc24op_candidate_plan "$file" 1 >/dev/null || return 1
-    [[ ${MVC24OP_CANDIDATE_COUNT:-} == 1 && ${MVC24OP_CANDIDATE_PROTO:-} == tcp ]]
+    [[ ${MVC24OP_CANDIDATE_COUNT:-} == 1 &&
+       ( ${MVC24OP_CANDIDATE_PROTO:-} == tcp || ${MVC24OP_CANDIDATE_PROTO:-} == udp ) ]]
 }
 
 # iproute2 commonly serialises the route-get source as "prefsrc", while

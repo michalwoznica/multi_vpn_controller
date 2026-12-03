@@ -7,6 +7,7 @@ mvc24op_preview_reset() {
     MVC24OP_PREVIEW_AUTH=unassessed
     MVC24OP_PREVIEW_FLAGS=unassessed
     MVC24OP_PREVIEW_TLS=unassessed
+    MVC24OP_PREVIEW_PROTO=unassessed
     MVC24OP_PREVIEW_STATE=unverified
 }
 
@@ -15,7 +16,7 @@ mvc24op_preview_reset() {
 mvc24op_preview_build() {
     mvc24op_preview_reset
     (( $# == 3 )) || return 1
-    local source_file=$1 new_uuid=$2 preview_file=$3 endpoint='' mode flags tls
+    local source_file=$1 new_uuid=$2 preview_file=$3 endpoint='' candidate_proto='' mode flags tls
     [[ -f $source_file && ! -L $source_file && -f $preview_file && ! -L $preview_file &&
        $source_file != "$preview_file" && -O $source_file && -O $preview_file &&
        $(stat -c %a:%h -- "$source_file") == 600:1 &&
@@ -25,6 +26,8 @@ mvc24op_preview_build() {
         mvc24_valid_uuid "$new_uuid" || return 1
     mvc24op_candidate_plan "$source_file" 1 || return 1
     endpoint=$MVC24OP_CANDIDATE_ENDPOINT
+    candidate_proto=$MVC24OP_CANDIDATE_PROTO
+    [[ $candidate_proto == tcp || $candidate_proto == udp ]] || return 1
     # A projection cannot carry secrets. It preserves non-secret options
     # exactly, except a narrow set of controller-owned identity/transport/DNS
     # overrides. Real secrets and agent custody require separate binding.
@@ -77,6 +80,7 @@ mvc24op_preview_build() {
         if length == 0 then "no-references-observed" else "references-unverified" end
     ' -- "$source_file") || return 1
     MVC24OP_PREVIEW_TLS=$tls
+    MVC24OP_PREVIEW_PROTO=$candidate_proto
     MVC24OP_PREVIEW_STATE=exact-nonsecret-delta-only
 }
 
@@ -149,7 +153,8 @@ mvc24op_preview_verify() {
         (.data[0].vpn.data.data.remote == $remote) and
         (.data[0].vpn.data.data["remote-random"] == "no") and
         (.data[0].vpn.data.data.dev == "tun-vpnks") and
-        (.data[0].vpn.data.data["proto-tcp"] == "yes") and
+        (((.data[0].vpn.data.data["proto-tcp"] // "no") == "yes") or
+         ((.data[0].vpn.data.data["proto-tcp"] // "no") == "no")) and
         (.data[0].ipv4["dns-priority"] == {type:"i",data:-1000}) and
         (.data[0].ipv6["dns-priority"] == {type:"i",data:-1000}) and
         ((. | del(.data[0].connection.timestamp)) ==

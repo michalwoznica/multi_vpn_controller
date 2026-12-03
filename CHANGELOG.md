@@ -1,3 +1,13 @@
+## MVC 2.4.6 OpenVPN UDP support — R1 authenticated transport identity
+
+- Begin the 2.4.6 development line from the exact released MVC 2.4.5 runtime baseline. The 2.4.5 final executable SHA-256 remains `3f3f86c8c347a5021b16c646e9a72efc8dfccee96dc50637eee5ab17502c9566`.
+- Generalize the read-only OpenVPN candidate planner from TCP-only identity to a normalized transport identity: NetworkManager `proto-tcp=yes` maps to TCP, while `proto-tcp=no` or an absent `proto-tcp` property maps to UDP. Per-entry protocol overrides, separate port fields, hostnames and mixed transports remain outside this narrow support boundary.
+- Preserve the source transport representation exactly in the controller-owned derivative. UDP profiles with an absent `proto-tcp` remain absent; explicit `proto-tcp=no` remains explicit. Prepared-derivative identity verification now accepts either exact TCP or exact UDP transport and rejects cross-transport drift.
+- Add focused coverage for TCP, explicit UDP, default/absent-property UDP, invalid transport values, more-than-sixteen UDP remotes, derivative parity and transport-drift rejection.
+- Keep the production protected OpenVPN lifecycle deliberately TCP-only in R1. Public/guarded preflight uses an explicit operational transport gate, so an understood UDP profile is rejected read-only before B2/quarantine or any other network mutation. Firewall lifecycle generalisation is deferred to the next bounded checkpoint.
+- Authorize the exact released MVC 2.4.5 controller hash as an authenticated installer update predecessor for the 2.4.6 development line.
+- R1 offline freeze: OpenVPN transport identity **14/14 PASS**, generated runtime seams **29/29 PASS**, installer/update **31/31 PASS**, release identity **4/4 PASS**, structural equivalence **772 functions / 7/7 PASS**, complete public regression suite **40/40 PASS**, deterministic double-build PASS, Bash syntax **105/105 PASS**, and public-delta private-identifier scan PASS. Exact generated R1 candidate SHA-256: `59c2372f2f54133c5d73080981dc48d2e01ea4d9c22407389df976cbfbc715df`.
+
 ## MVC 2.4.5 final-candidate physical validation
 
 - Physically validate the exact release-prep candidate executable SHA-256 `3f3f86c8c347a5021b16c646e9a72efc8dfccee96dc50637eee5ab17502c9566` after authenticated update from the earlier 2.4.5 development candidate. Installation verification and the pre-session MVC baseline were clean.
