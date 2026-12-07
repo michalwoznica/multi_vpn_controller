@@ -9,6 +9,8 @@ R1 historical clarification: B3/B4 interpretation updated from retained `.handof
 
 R1L public-orchestration clarification: exact v2.4.6 caller/override review now maps the public read-only identity/status helpers, public CONNECT ownership/authority coordinator, incomplete-OVPN-start reconciliation state machine, and fresh-process public session convergence coordinator. No runtime/source/schema change.
 
+R1M composition/dispatcher clarification: exact v2.4.6 loader/build/caller review now separates the shared OVPN lifecycle composition spine, loader-only modular composition, fresh-process runtime initialization, CLI dispatch, and runtime-root validation. It also records that both loader files are excluded from the 49-module monolith body and that the dispatcher-local live witness is distinct from lower-layer CONNECT/DISCONNECT authority. No runtime/source/schema change.
+
 ## 1. Purpose
 
 MVC has accumulated a large amount of development-history vocabulary in production source. A maintainer currently needs to know internal project history such as `A3`, `B2`, `C13`, `C23T`, `D4`, `gc13`, `pube`, and `C23BF Stage 6` before many function, variable, module, comment, and diagnostic names become understandable.
@@ -1520,6 +1522,223 @@ combined-operational-public-disconnect.sh
 
 These are naming/structure conclusions only. R1L does not alter any public marker schema, record state string, hash relationship, source ordering, admission authority, network mutation or runtime behavior.
 
+### 6.14 Composition/dispatcher clarification — runtime composition, loader composition, process initialization, and CLI dispatch
+
+The final boundary review shows that the word **composition** currently refers to two different things that should not be conflated:
+
+1. **runtime lifecycle composition** — functions that sequence already-loaded OVPN lifecycle owners and admission witnesses; and
+2. **source/build composition** — loader-only code that establishes exact module definition order and fresh-process initialization.
+
+The released modular and monolithic forms reach the same runtime function graph through different assembly mechanisms.
+
+```text
+MODULAR EXECUTION / SOURCE ASSEMBLY
+
+tools/mvc
+   |
+   `-- combined-controller-wiring.sh              [loader-only]
+          |
+          +-- combined-operational-public-composition.sh
+          |      [loader-only source ordering + runtime glue definitions]
+          |          |
+          |          +-- modules 001..048 in exact audited order
+          |          `-- mvc24pub_process_initialize + fixed runtime roots
+          |
+          `-- combined-controller-entry.sh        [runtime module 049]
+
+
+MONOLITH BUILD
+
+monolith-runtime.manifest
+   |
+   +-- emit runtime modules 001..048 directly
+   +-- emit monolith-native equivalents of the public runtime glue
+   |      (fixed runtime roots + mvc24pub_process_initialize)
+   `-- emit combined-controller-entry.sh as module 049
+
+The two loader files themselves are explicitly excluded from the monolith body.
+
+
+RUNTIME CALL DIRECTION
+
+CLI dispatcher
+   |
+   +-- read-only list/status/preflight
+   |
+   +-- public CONNECT ownership/authority coordinator
+   |      |
+   |      +-- protected OVPN -> OVPN lifecycle composition spine
+   |      +-- protected WG -> protected-WG lifecycle
+   |      +-- split WG -> split-WG lifecycle
+   |      `-- combined -> OVPN composition then parallel-WG lifecycle
+   |
+   `-- public session convergence coordinator
+          |
+          +-- mode-specific WG reconciliation/lifecycle
+          `-- OVPN stop/finalization through the same OVPN composition spine
+```
+
+This gives three distinct semantic boundaries:
+
+```text
+assembly/load order
+        !=
+public command orchestration
+        !=
+mode lifecycle composition
+```
+
+#### `combined-operational-openvpn-composition.sh` — shared OVPN lifecycle composition spine, not a private-only driver
+
+The file's current C23R/C23U header is materially stale. It says the composition is private and not imported by the public CLI, but the current public composition loader sources it as runtime module 038, and both public CONNECT and public DISCONNECT later redefine its authority aggregation seams.
+
+Its live responsibilities are:
+
+- hold process-local OVPN composition state;
+- provide the default offline/private admission modes retained for tests/private tooling;
+- provide the admission callbacks consumed by C17/C9/C3/C7/C5/C13/C19/C23T;
+- sequence the normal OVPN lifecycle: `start -> protected OVPN observed -> stop with C1 retained -> finalization`;
+- provide fresh-process continuation entrypoints for the post-C19/C23T completion tail;
+- expose intentionally deny-only authority stubs outside the admitted composition.
+
+The public path does **not** replace every C-stage admission callback. Instead, the callbacks call `mvc24gco_enabled`, and later public modules redefine that one authority aggregator:
+
+```text
+openvpn-composition.sh
+    mvc24gco_enabled
+        = offline/private only
+
+public-connect.sh
+    redefines mvc24gco_enabled
+        = offline/private + explicit public CONNECT
+
+public-disconnect.sh
+    final redefinition
+        = offline/private + public CONNECT + public DISCONNECT
+```
+
+That final-definition chain is already one of the audited intentional Bash overrides. The composition file should therefore be described as the **shared OVPN session composition spine with default-deny/private base authority**, while the public layers supply the final process-specific authority bindings.
+
+The existing filename is already close to semantic and need not be renamed merely for novelty. If the common `combined-operational-` prefix is later removed, a concise candidate is:
+
+```text
+ovpn-session-composition.sh
+```
+
+Candidate source-level directions:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gco_start_once` | Sequence the protected OVPN start composition | `ovpn_session_start_once` |
+| `mvc24gco_stop_once` | Sequence C19 stop while retaining C1 | `ovpn_session_stop_once` |
+| `mvc24gco_complete_once` | Invoke final session finalization after successful stop | `ovpn_session_finalize_once` |
+| `mvc24gco_resume_completion_once` | Resume finalization where C19 completed but C23T intent is absent | `ovpn_session_finalization_resume_once` |
+| `mvc24gco_reconcile_completion_once` | Continue an already-published C23T finalization state | `ovpn_session_finalization_continue_once` |
+| `mvc24gco_enabled` | Dynamic aggregate authority witness whose final owner depends on source order | `ovpn_session_authority_witness` |
+
+The retained offline/private mode functions should be classified against exact `dev/v2.4.7` callers before any deletion. R1M does not remove them.
+
+#### `combined-operational-public-composition.sh` — loader-only modular composition plus runtime initialization template
+
+This file is **not one of the 49 ordered runtime modules**. `monolith-runtime.manifest` marks it loader-only and excludes it from the monolith body.
+
+In modular execution it has two responsibilities:
+
+1. **source composition:** load the runtime modules in the exact order that establishes the audited final Bash definitions and assert the required public/runtime functions exist;
+2. **runtime glue:** define the fixed public-session/WG runtime roots and reset every mutable subsystem to a known fresh-process state before public preflight/connect/disconnect.
+
+The monolith builder deliberately does **not** embed the source loops or project-tree loader logic. It emits modules 001..048 directly from the manifest, then recreates only the runtime-glue functions, then emits module 049.
+
+So `mvc24pub_process_initialize` is a real runtime concept; `mvc24pub_source_module` and `mvc24pub_openvpn_manifest_before_final` are modular-loader mechanics.
+
+Candidate directions:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24pub_openvpn_manifest_before_final` | Modular ordered base-module list, despite the OVPN-centric historical name | `public_runtime_base_modules` |
+| `mvc24pub_source_module` | Validate/source one module from the packaged code root | `public_runtime_source_module` |
+| `mvc24pub_session_runtime_root` | Fixed public transaction/active-marker root | `public_session_runtime_root` |
+| `mvc24pub_wireguard_runtime_root` | Fixed owned-WG runtime root | `wg_runtime_root` |
+| `mvc24pub_process_initialize` | Reset all mutable runtime state and rebind trusted packaged seams | `public_process_initialize` |
+
+A later structural cleanup may split **loader mechanics** from **runtime initialization**. If kept together, `public-runtime-composition.sh` is a better conceptual description than treating this as another lifecycle stage.
+
+#### `combined-controller-entry.sh` — CLI dispatcher plus misplaced runtime-root security helpers
+
+The main live responsibility is the user-facing CLI dispatch boundary:
+
+- parse the requested command/mode through the shared parser;
+- enforce root requirements for privileged verbs;
+- invoke fresh-process initialization before mutable public operations;
+- route read-only preflight/list/status;
+- invoke the public CONNECT or public session-convergence coordinators;
+- convert internal terminal states into user-facing success/failure messages and exit codes.
+
+`mvc24e_c23aw_live_ready` is an **active dispatcher-local call-frame assertion**. Its historical name should become semantic, for example `dispatch_live_authority_witness`. It should not be confused with the actual lower-layer CONNECT/DISCONNECT authority records/tokens established by the public coordinators.
+
+`mvc24e_operational_ready`, by contrast, has no current runtime caller in the exact v2.4.6 source. It is retained only in the modular wiring required-function check and always returns false. It is therefore a **dormant historical broad-readiness stub**, not an active production authority gate. It should be classified for removal/retention before being given a new semantic name.
+
+The file also contains three helpers that are not CLI concerns:
+
+```text
+mvc24e_fs_type
+mvc24e_runtime_root_valid
+mvc24e_production_root_valid
+```
+
+`mvc24e_production_root_valid` is consumed by `combined-operational-session-underlay-binding.sh`, so these are live **runtime-root integrity/security witnesses**, not dispatcher helpers. A later cohesion cleanup should move them into a runtime-root validation module rather than forcing them into a `dispatch_*` namespace.
+
+This makes the eventual structural direction:
+
+```text
+combined-controller-entry.sh
+    -> controller-dispatch.sh
+       (error/reporting, preflight adapter, command dispatch,
+        dispatcher-local live-call witness)
+
+    + extract
+      runtime-root-validation.sh
+       (fs type, runtime-root shape/ownership, production /run witness)
+```
+
+Candidate source-level directions:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24e_error` | CLI error formatter | `dispatch_error` |
+| `mvc24e_c23aw_live_ready` | Prove the current call is the explicit live dispatcher frame | `dispatch_live_authority_witness` |
+| `mvc24e_preflight_adapter` | Combined-mode CLI preflight adapter | `dispatch_combined_preflight` |
+| `mvc24e_dispatch` | Public CLI verb/mode dispatcher | `controller_dispatch` |
+| `mvc24e_fs_type` | Read filesystem type for runtime-root validation | `runtime_root_fs_type` |
+| `mvc24e_runtime_root_valid` | Validate strict runtime-root ownership/shape | `runtime_root_valid` |
+| `mvc24e_production_root_valid` | Validate `/run` + `/run/mvc-controller` production boundary | `production_runtime_root_witness` |
+
+#### Adjacent loader: `combined-controller-wiring.sh`
+
+Although it is outside the requested three-file runtime review, this file is necessary to understand the boundary correctly. It is also marked loader-only and excluded from the monolith body.
+
+Its modular-only job is simple:
+
+```text
+source public runtime composition
+source controller entry
+assert the expected public/runtime symbols exist
+```
+
+It performs no networking mutation and is not a lifecycle coordinator. A future filename such as `public-controller-loader.sh` would describe it more directly if the common historical naming is cleaned.
+
+#### Refactor consequence
+
+The composition/dispatcher review resolves the remaining architecture-level ambiguity before source edits:
+
+- **OVPN composition** is a lower-level lifecycle spine beneath public CONNECT/DISCONNECT.
+- **Public composition** is primarily modular source/load-order machinery plus fresh-process runtime initialization, not a network lifecycle stage.
+- **Controller entry** is primarily CLI dispatch, but currently also hosts runtime-root integrity helpers that belong elsewhere.
+- **Controller wiring** is a loader-only modular bootstrap and should not be confused with runtime composition.
+- modular and monolithic builds must continue producing the same final function-definition order even if loader filenames/functions are reorganized.
+
+These are documentation/classification conclusions only. R1M changes no loader order, manifest order, final override owner, authority rule, runtime-root rule, generated monolith behavior or public CLI behavior.
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -1598,7 +1817,7 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gc19` | 22 | Durable OVPN stop transaction: C11 -> C1 handback, stop intent, one-shot NM disconnect, poststate observation | `ovpn_stop_*` / `ovpn_endpoint_guard_handback_*` |
 | `mvc24op` | 21 | **Mixed unrelated operational helpers** | Split by actual responsibility; do not mechanically preserve one prefix |
 | `mvc24gb2` | 20 | Host guard transaction/lock/journal | `host_guard_*` / `session_lock_*` |
-| `mvc24gco` | 20 | OVPN lifecycle composition | `ovpn_session_*` or direct action names |
+| `mvc24gco` | 20 | Shared OVPN session lifecycle composition spine plus retained offline/private base modes; public CONNECT/DISCONNECT later extend its authority witness by intentional override | `ovpn_session_*`; name authority aggregation explicitly and preserve override order |
 | `mvc24gws` | 20 | Split-WG lifecycle + dedicated split lock; module also contains the public split CONNECT coordinator | `wg_split_*` for lifecycle/lock; move public coordinator to connect responsibility |
 | `mvc24b` | 19 | Routing/firewall guard primitives | Name by nft/route policy responsibility |
 | `mvc24gc13` | 19 | Durable protected-OUTPUT transition transaction, intent journal, poststate verification and non-authoritative failure diagnostics | `ovpn_output_transition_*` / record-specific names |
@@ -1632,7 +1851,7 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gc9` | 9 | Guarded C3 -> credential/persistence checks -> C7 activation composition | `ovpn_guarded_activation_*` |
 | `mvc24ag2d` | 8 | Host DNS evidence | `host_dns_*` |
 | `mvc24d` | 8 | Protected DNS/resolution helpers | `dns_*` / endpoint-resolution-specific names |
-| `mvc24e` | 8 | Public dispatcher | `dispatch_*` / command-specific names |
+| `mvc24e` | 8 | Mixed namespace: public CLI dispatch/call-frame witness plus live runtime-root integrity helpers and one dormant broad-readiness stub | `dispatch_*` for CLI; extract `runtime_root_*`; classify dormant readiness stub separately |
 | `wg23` | 7 | WG peer parsing/endpoint helpers | `wg_peer_*` / `wg_endpoint_*` |
 | `mvc24gs` | 2 | GDBus GetSettings capture | `gdbus_settings_*` |
 | `mvc24gcu` | 1 | Historical/private live-admission hook | Investigate/remove or semantic name after caller analysis |
@@ -1712,7 +1931,7 @@ This table records **manifest definition order**, not runtime execution order.
 | 035 | `combined-operational-c4-local-admission.sh` | Live public OVPN connect preflight plus retained interactive local bootstrap-admission/status surface | **Stage-coded filename and mixed responsibilities; caller classification now shows the live preflight should be separated semantically from the legacy private surface** |
 | 036 | `combined-preflight.sh` | General read-only preflight helpers | Semantic but broad; stale “Phase C” comment |
 | 037 | `combined-networkmanager-backend.sh` | NetworkManager profile/backend primitives | Semantic; stale “development only” comment |
-| 038 | `combined-operational-openvpn-composition.sh` | OVPN start/stop/finalize composition and admission overrides | Semantic filename; header dominated by C23R/C23U history |
+| 038 | `combined-operational-openvpn-composition.sh` | Shared OVPN session composition spine: start/stop/finalization sequencing plus base admission callbacks whose aggregate authority is extended later by public CONNECT/DISCONNECT overrides | **Filename is broadly semantic; header is materially stale because it still claims private-only/no-public import. Preserve dynamic override chain** |
 | 039 | `combined-operational-d2-wireguard-semantic-readonly.sh` | Shared read-only saved-WG profile + endpoint-underlay assessment used by all WG-capable public modes | **Stage-coded filename and obsolete first-dual-vertical header; semantic responsibility is shared WG preflight, not a combined-only D2 stage** |
 | 040 | `combined-operational-d3-wireguard-parallel-plan.sh` | Mixed: live common WG profile/source/prefix helpers and pinned-profile builder plus uncalled historical endpoint-route/parallel-guard planning | **Do not direct-rename as `wg-parallel-plan`; split/classify live common helpers from dormant/combined-specific artifacts first** |
 | 041 | `combined-operational-d4-wireguard-parallel-live.sh` | Combined parallel-WG start/teardown lifecycle plus shared WG runtime primitives reused by standalone protected/split modes | **Stage-coded filename and stale private-only header; combined lifecycle is semantic, but whole-file `wg_parallel_*` renaming would misname shared primitives** |
@@ -1723,7 +1942,18 @@ This table records **manifest definition order**, not runtime execution order.
 | 046 | `combined-operational-public-readonly.sh` | Exact saved-profile identity/catalogue helpers plus conservative clean-baseline/status observation; no lifecycle authority | **Broad but semantic; may later split profile identity from status observation; header still uses C23AT/C23AX** |
 | 047 | `combined-operational-public-connect.sh` | Public CONNECT ownership/authority coordinator: pre-mutation transaction, OVPN preclone hooks, mode lifecycle dispatch, transaction upgrades, combined active publication and same-process cleanup | **Semantically coherent but `Stage 6` header is stale; move split-WG public CONNECT wrapper here. Candidate `public-session-connect.sh`** |
 | 048 | `combined-operational-public-disconnect.sh` | Fresh-process public session ownership authentication/convergence across completed markers, partial starts, WG/OVPN dropout, active teardown and finalization | **`disconnect` is the CLI verb but understates the internal convergence/retirement role; candidate `public-session-convergence.sh`; final override owner for key admission seams** |
-| 049 | `combined-controller-entry.sh` | CLI dispatcher | Semantic; comments still mention legacy internal namespace/v2.4 compatibility |
+| 049 | `combined-controller-entry.sh` | Public CLI dispatch/reporting and dispatcher-local live-call witness, plus misplaced runtime-root integrity helpers used outside CLI dispatch | **Mixed responsibility: keep/rename dispatch surface semantically, but extract runtime-root validation rather than giving it `dispatch_*` names; dormant broad readiness stub needs classification** |
+
+### 9.1 Loader-only production composition files outside the 49-module runtime
+
+Two production loader files are intentionally excluded from the monolith runtime body and therefore do not appear in the 49-module table:
+
+| Loader-only file | Modular responsibility | Monolith treatment | Semantic direction |
+|---|---|---|---|
+| `combined-operational-public-composition.sh` | Establish exact module source order, validate required functions, define fixed runtime roots and fresh-process initialization | Source loops excluded; runtime roots + `mvc24pub_process_initialize` recreated as generated monolith glue | Separate/describe loader mechanics from `public_process_initialize`; candidate `public-runtime-composition.sh` if retained together |
+| `combined-controller-wiring.sh` | Top-level modular loader: source public composition then controller entry and assert required public/runtime symbols | Entire file excluded; build emits equivalent runtime modules/glue/dispatcher directly | `public-controller-loader.sh` |
+
+These files are still security/reproducibility relevant because their modular source order must agree with the manifest/monolith final-definition order. “Loader-only” means **not embedded as runtime source**, not “unimportant”.
 
 ## 10. Provisional stage-coded module rename map
 
@@ -1791,6 +2021,10 @@ Examples:
 | `combined-operational-d2-wireguard-semantic-readonly.sh` | `first physically testable WG+OpenVPN vertical`; `first prototype` framing | Describe the shared saved-WG profile/endpoint-underlay assessment now reused by combined, protected-WG and split-WG modes |
 | `combined-operational-d3-wireguard-parallel-plan.sh` | `first parallel WireGuard+OpenVPN stage`; presents all contents as one future/non-admitting plan | Describe the live common WG profile/source/prefix primitives accurately; classify the currently uncalled route-plan/parallel-guard preview separately |
 | `combined-operational-d4-wireguard-parallel-live.sh` | `PRIVATE`; `NOT part of the public mvc CLI`; authority said to exist only through the old local-console driver | Describe the production combined parallel-WG lifecycle, shared runtime primitives, public authority override chain and fail-closed teardown invariants |
+| `combined-operational-openvpn-composition.sh` | `PRIVATE OpenVPN-only composition spine`; says it is not imported by the public CLI | Describe the shared production OVPN session composition spine, retained private/offline base modes, and the later public CONNECT/DISCONNECT extensions of its aggregate authority witness |
+| `combined-operational-public-composition.sh` | Historical C23AT/C23AY loader framing; name implies runtime lifecycle composition | Describe loader-only modular source ordering separately from the real fresh-process runtime initialization/root glue copied into the monolith |
+| `combined-controller-entry.sh` | Legacy/v2.4/C23AW framing; broad operational gate commentary no longer matches live authority structure | Describe current CLI dispatch/reporting and dispatcher-local live-call witness; move runtime-root validation commentary/helpers to their own responsibility |
+| `combined-controller-wiring.sh` | `minimal public production loader` is broadly correct but does not state its explicit monolith exclusion/equivalence role | Describe it as modular-only top-level loader whose source-order/function contract is reproduced by the monolith build |
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
@@ -1951,6 +2185,20 @@ Second, `combined-operational-wireguard-split.sh` defines `mvc24pubc_connect_wir
 
 These seams argue for **small moves around proven caller boundaries**, not a namespace-wide rewrite. Persistent WG release/intent records, public transaction mode strings and same-boot fixed runtime paths remain compatibility/schema work and are not part of an ordinary symbol rename.
 
+### 13.12 Composition names span two planes: runtime lifecycle and source/build assembly
+
+The final boundary review identifies a naming hazard that is different from the historical A/B/C/D problem: `composition` currently names both a runtime lifecycle coordinator and loader/build machinery.
+
+`combined-operational-openvpn-composition.sh` is true **runtime lifecycle composition**. Its functions remain present in the generated executable and sequence lower-level OVPN lifecycle owners.
+
+`combined-operational-public-composition.sh` and `combined-controller-wiring.sh` are **assembly/load-order composition**. They are explicitly excluded from the monolith body. Only the public composition file's runtime-root/process-initialization glue is reproduced in generated form.
+
+Future names should reveal which plane a file/function belongs to. Do not move loader-only functions into a runtime namespace merely because both currently say `composition`, and do not reorder modules while “cleaning up” the loader: the final Bash definition owners are part of the audited runtime contract.
+
+The same review finds that `combined-controller-entry.sh` is not perfectly cohesive. Its dispatch functions are CLI-facing, while runtime-root integrity helpers are consumed by session-underlay binding. A later structural split is preferable to mechanically renaming all `mvc24e_*` functions as `dispatch_*`.
+
+Finally, the historical `mvc24e_operational_ready` false-return stub is not currently called by runtime code; the modular wiring only asserts that it exists. It must therefore be classified as dormant/compatibility code before any semantic rename. R1M does not authorize its removal.
+
 ## 14. What is deliberately deferred
 
 R1 proposes **no change** to the following:
@@ -2055,7 +2303,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17, C19/C23T, D2/D3/D4, standalone protected/split WG, combined WG reconciliation, and the public read-only/CONNECT/incomplete-OVPN-start/session-convergence layer are now semantically mapped; the major historical stage and public orchestration vocabulary is now covered.
+- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17, C19/C23T, D2/D3/D4, standalone protected/split WG, combined WG reconciliation, the public read-only/CONNECT/incomplete-OVPN-start/session-convergence layer, and the composition/loader/dispatcher boundary are now semantically mapped; the architecture-level vocabulary investigation is complete enough to begin bounded source cleanup.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -2074,7 +2322,10 @@ Possible small families:
 7. B1/B2 guard plan/transaction;
 8. individual C-stage OVPN families;
 9. public read-only profile/status helpers, incomplete-OVPN-start reconciliation, public CONNECT ownership/orchestration and public session convergence — preserving the final override-owner chain atomically;
-10. dispatcher and generic helper families.
+10. OVPN composition/authority symbols, preserving public override owners;
+11. public runtime initialization/loader symbols, keeping modular/monolith assembly equivalence explicit;
+12. dispatcher and runtime-root validation families, splitting those responsibilities before broad `mvc24e_*` renames;
+13. remaining generic helper families.
 
 Each family should be reviewed before implementation. No global `mvc24 -> ...` replacement should be attempted.
 
