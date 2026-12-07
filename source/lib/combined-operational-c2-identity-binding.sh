@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Gate C2: PRIVATE, non-admitting A3/B2 -> C1 derivative-bound witnesses.
-# Source only after B2, A3, candidate-plan and C1 libraries in an explicitly
-# controlled root process. No public CLI imports this module. Its witnesses
-# perform read-only checks; they install no guard, start no VPN, expose no
-# secrets, never disarm a quarantine and never authorise activation/recovery.
-# The B2 runtime and held flock are the authority; cached Bash variables are
-# only comparison evidence and cannot independently grant authority.
+# Read-only OpenVPN preparation witnesses shared by guarded profile preparation,
+# bootstrap, activation and public ownership paths. They authenticate the held
+# host-guard transaction, prepared derivative shape, physical endpoint route
+# and fresh saved-source/clone/endpoint identity.
+#
+# These witnesses install no guard, start no VPN, expose no secrets, release no
+# guard and grant no activation, cleanup, recovery or secret-export authority.
+# The live host-guard runtime and held flock remain the authority; cached Bash
+# values are comparison evidence only.
 
-# Helper intentionally accepts a file and FD for safe isolated unit tests;
-# the production caller restricts the actual runtime to B2's /run path.
+# Accept an explicit lock path and open FD so the witness can bind both views
+# to the same controller lock. Production use remains restricted to the owned
+# /run/mvc-controller runtime.
 mvc24gc2_lock_held() {
     (( $# == 2 )) || return 1
     local lock=$1 fd=$2 probe result
@@ -34,7 +37,8 @@ mvc24gc2_guard_witness() {
         declare -F mvc24gb2_attest >/dev/null || return 1
     mvc24gb2_root_scope && mvc24gb2_runtime_shape &&
         mvc24gb2_lock_valid || return 1
-    # B2's FD inode check alone doesn't demonstrate an acquired flock.
+    # Matching the stored FD to the lock inode alone does not demonstrate an
+    # acquired flock.
     # Reaffirm the lock on that same open-file description, then open a
     # *different* description: its nonblocking exclusive lock must contend.
     local dir
@@ -98,9 +102,9 @@ mvc24gc2_route_witness() {
     mvc24gc2_route_snapshot_matches "$route1" "$iface" "$source" "$remote"
 }
 
-# Args are only propositions to verify, NEVER an endpoint-authorisation
-# source. The endpoint comes from fresh authenticated NM GetSettings snapshots,
-# checked against the fingerprint captured during the A3 hardening readback.
+# Arguments are propositions to verify, never an endpoint-authorisation source.
+# The endpoint comes from fresh authenticated NM GetSettings snapshots checked
+# against the fingerprint captured during guarded profile preparation.
 mvc24gc2_endpoint_witness() {
     (( $# == 5 )) || return 1
     local iface=$1 source=$2 remote=$3 port=$4 proto=$5
@@ -124,8 +128,9 @@ mvc24gc2_endpoint_witness() {
        ${MVC24GA3_DERIVATIVE_SHA256:-} =~ ^[a-f0-9]{64}$ ]] || return 1
     mvc24gc2_guard_witness || return 1
     [[ $(mvc24gb2_derive_iface) == "$iface" ]] || return 1
-    # Private, ephemeral file permissions mirror A3. No profile content is
-    # copied into persistent logs or the B2 runtime; all readbacks are fresh.
+    # Private ephemeral file permissions mirror guarded profile preparation.
+    # No profile content is copied into persistent logs or the host-guard
+    # runtime; all readbacks are fresh.
     [[ -d /dev/shm && $(stat -f -c %T /dev/shm) == tmpfs ]] || return 1
     local scratch success=1 item hash1 hash2 selected
     scratch=$(umask 077; mktemp -d /dev/shm/mvc-c2.XXXXXXXX) || return 1

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Gate C3: PRIVATE, deliberately non-admitting B2 -> A3 -> C1 lifecycle,
-# including independent observation of a possibly interrupted C1 transaction.
-# NOT sourced by vpn or any production host driver. No VPN is activated and
-# the quarantine is NEVER automatically disarmed or a temporary NM profile
-# removed. Requires the B2/B4, A3, C1 and C2 libraries to be sourced first.
-# Only an independently reviewed future host admission may ever replace the
-# admission witness; it is an unconditional denial in this release.
+# Guarded OpenVPN bootstrap transaction. Under an admitted composition it
+# installs and attests the host guard, prepares the temporary OpenVPN derivative,
+# authenticates endpoint/route evidence, transitions the guard to permit only
+# the pinned OpenVPN transport, validates the durable transition records, and
+# supports fresh-process read-only reattachment.
+#
+# This module does not activate a VPN, release the guard, remove the temporary
+# profile or grant cleanup/recovery/traffic authority. Its local admission
+# witness is intentionally deny-by-default; the composed production and explicit
+# local-admission layers replace that witness only under their own authority.
 
 mvc24gc3_reset() {
     MVC24GC3_ATTEMPTED=no
@@ -21,8 +24,9 @@ mvc24gc3_authorize_disarm() { return 1; }
 mvc24gc3_authorize_recovery() { return 1; }
 mvc24gc3_authorize_secret_export() { return 1; }
 
-# Candidate is an untrusted proposition until C2 authenticates the saved
-# source, exact hardened clone and independently selected kernel route.
+# A discovered candidate remains an untrusted proposition until the preparation
+# witnesses authenticate the saved source, exact hardened clone and independently
+# selected kernel route.
 mvc24gc3_discover_candidate() {
     (( $# == 1 )) || return 1
     local iface=$1 endpoint=${MVC24OP_CANDIDATE_ENDPOINT:-}
@@ -46,10 +50,11 @@ mvc24gc3_discover_candidate() {
     MVC24GC3_REMOTE=$remote MVC24GC3_PORT=$port MVC24GC3_PROTO=$proto
 }
 
-# A single, root-held transaction. The DENY witness makes this safe to
-# exercise only with disposable/mock substitutes, not on the real host.
-# No fallback or retry. Every failure retains all available evidence and any
-# existing guard, even when we cannot determine whether nft has committed.
+# A single root-held bootstrap transaction. Standalone invocation is denied by
+# the local admission witness; the final composition admits this path only from
+# an authenticated parent lifecycle state. No fallback or retry is attempted.
+# Every failure retains available evidence and any existing guard, including
+# cases where nft commit outcome cannot be determined.
 mvc24gc3_execute_once() {
     (( $# == 2 )) || return 1
     [[ ${MVC24GC3_ATTEMPTED:-no} == no ]] || return 1
@@ -75,8 +80,9 @@ mvc24gc3_execute_once() {
     MVC24GC3_STAGE=c1-transition-attempted-uncertain
     mvc24gc1_transition_once "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \
         "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" || return 1
-    # B2's deny-all observation intentionally no longer applies. Verify the
-    # new policy against the persisted one-shot attempt and live kernel.
+    # The initial deny-all host-guard observation intentionally no longer applies.
+    # Verify the endpoint-pinned policy against the persisted one-shot attempt
+    # and live kernel.
     mvc24gc3_post_c1_witness || return 1
     MVC24GC3_STAGE=pinned-bootstrap-verified-no-vpn-authority
     MVC24GC3_AUTHORITY=none
@@ -125,10 +131,10 @@ mvc24gc3_transition_records_valid() {
     mvc24gc3_transition_payload_valid "$dir"
 }
 
-# Read-only C1 state classification. A successful result is NOT permission to
-# activate, retry, disarm, clean profiles or export secrets. An interrupted
-# transition may leave quarantine OR endpoint-only egress; neither may be
-# assumed until independent state reconciliation succeeds.
+# Read-only endpoint-guard transition classification. A successful result is not
+# permission to activate, retry, release the guard, clean profiles or export
+# secrets. An interrupted transition may leave either the initial deny-all guard
+# or endpoint-only egress; neither is assumed without independent observation.
 mvc24gc3_post_c1_witness() {
     (( $# == 0 )) || return 1
     MVC24GC3_AUTHORITY=none
@@ -168,9 +174,10 @@ mvc24gc3_post_c1_witness() {
     (( good == 1 ))
 }
 
-# Called from a NEW, root-scoped observation process. It reads an original
-# eight-file B2 deny-all record OR a complete ten-file C1 transaction. It
-# never guesses a partial post-crash state, changes nft/NM or opens a tunnel.
+# Called from a new root-scoped observation process. It accepts either the
+# complete eight-file initial host-guard record or the complete ten-file
+# endpoint-guard transition transaction. It never guesses a partial post-crash
+# state, changes nft/NetworkManager state or opens a tunnel.
 mvc24gc3_reconcile_readonly() {
     (( $# == 0 )) || return 1
     MVC24GC3_STAGE=unverified-ambiguous-manual-review
