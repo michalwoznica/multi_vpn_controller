@@ -5,6 +5,8 @@ Runtime baseline: **Multi VPN Controller 2.4.6**
 Runtime manifest SHA-256: `8a378c127aed2bcaa254fd5093fedd52a7bdc1f0def8386cfe3bf4d9488b10bf`  
 Validated executable SHA-256: `f6a470d89dcc896594afc83a03455b6c90dd4a6f5624d12bde5214ed0dbc79d4`
 
+R1 historical clarification: B3/B4 interpretation updated from retained `.handoff` evidence; still documentation-only with no runtime/source rename.
+
 ## 1. Purpose
 
 MVC has accumulated a large amount of development-history vocabulary in production source. A maintainer currently needs to know internal project history such as `A3`, `B2`, `C13`, `C23T`, `D4`, `gc13`, `pube`, and `C23BF Stage 6` before many function, variable, module, comment, and diagnostic names become understandable.
@@ -293,21 +295,21 @@ stop WG + remove owned route/profile/session state
 baseline
 ```
 
-This mode deliberately does **not** install the B2/B4 host kill-switch guard. The current production header calls it `C23BL Stage 3`.
+This mode deliberately does **not** install the protected three-table host guard (later historical documentation often calls that state the `B4 guard` or `B4 quarantine`). The current production header calls it `C23BL Stage 3`.
 
-## 6. Current stage catalogue and semantic replacement candidates
+## 6. Stage catalogue and semantic replacement candidates
 
-These are stage identifiers that still have a concrete implementation or active architectural role in the current runtime. Candidate semantic names are deliberately provisional.
+This table includes both current runtime stages and historical stages that still explain names or control-flow remnants in the current source. Historical stages are marked explicitly rather than being given artificial new production identities. Candidate semantic names are deliberately provisional.
 
 | Historical ID | Current responsibility | When used | Main module | Candidate semantic concept |
 |---|---|---|---|---|
 | A1 | Create an NM-native unsaved temporary OpenVPN clone | Protected OVPN preparation | `combined-operational-ovpn-native-clone-adapter.sh` | `ovpn_temporary_clone` |
 | A2 | Harden/read back the temporary OVPN derivative and bind it to source evidence | After A1, before activation | `combined-operational-ovpn-temporary-harden.sh` | `ovpn_clone_hardening` |
 | A3 | Compose A1+A2 while the host guard/identity evidence remains valid | Guarded OVPN preparation | `combined-operational-ovpn-guarded-prepare.sh` | `ovpn_profile_preparation` |
-| B1 | Read-only construction/validation of the host quarantine/guard plan | Before owned guard installation | `combined-operational-host-guard-plan.sh` | `host_guard_plan` |
-| B2 | Install/attest/reopen/close the owned host guard transaction and lock | Protected lifecycle foundation | `combined-operational-host-guard-transaction.sh` | `host_guard_transaction` |
-| B3 | Historical guard release stage referenced by B4, but no `gb3` implementation exists in current source | No confirmed current caller | **No implementation found** | **investigate before naming** |
-| B4 | Local admission/maintenance wrappers around guard scope, underlay and no-active-VPN checks | C4 preflight uses a subset; legacy install/release/status paths remain loaded | `combined-operational-host-guard-acceptance.sh` | `local_session_admission` / split by responsibility |
+| B1 | Read-only construction/validation of the protected host-guard plan | Before owned guard installation | `combined-operational-host-guard-plan.sh` | `host_guard_plan` |
+| B2 | Install, attest, reopen and close the owned protected host-guard transaction and lock | Protected lifecycle foundation | `combined-operational-host-guard-transaction.sh` | `host_guard_transaction` |
+| B3 | **Historical/retired:** authenticated owned host-guard disarm/release plus runtime retirement | Former normal maintenance release path; implementation and dedicated tests were later removed | **No current implementation**; historical `combined-operational-host-guard-release.sh` | **Do not create a replacement production stage name unless a live dependency is found** |
+| B4 | Historically an interactive host-guard maintenance safety/orchestration boundary: validate scope, prove no active VPN, require local confirmation, recheck mutable facts, then delegate install to B2 or release to B3 | A subset of safety/admission helpers survives in current source; older install/release/status wrappers appear dormant | `combined-operational-host-guard-acceptance.sh` | Split surviving helpers by actual purpose; do not preserve `B4` as a subsystem name |
 | C1 | Change bootstrap quarantine from DHCP-only style guard to a guard that additionally permits the authenticated pinned OVPN transport endpoint | During guarded OVPN preparation; retained during OVPN stop handback | `combined-operational-c1-bootstrap-transition.sh` | `ovpn_endpoint_guard_transition` |
 | C2 | Bind held lock, guard state, prepared derivative, route and endpoint evidence | Around A3/C1 | `combined-operational-c2-identity-binding.sh` | `prepared_profile_identity_binding` or `guard_profile_witness` |
 | C3 | Orchestrate held B2 -> A3 -> C1 preparation and read-only reattachment | OVPN preparation transaction | `combined-operational-c3-held-lifecycle.sh` | `guarded_ovpn_preparation` |
@@ -334,19 +336,43 @@ These are stage identifiers that still have a concrete implementation or active 
 
 The current production source does not contain one active implementation for every integer between these labels. For example, there is no C10 or C12 module in the release manifest. The future semantic model should not preserve artificial gaps or numbering simply to mirror historical development.
 
-### 6.2 B3 requires investigation before any cleanup
+### 6.2 Historical B3/B4 clarification
 
-The loaded B4 module calls:
+Historical `.handoff` evidence resolves the original relationship more precisely:
 
 ```text
-mvc24gb3_release_once
-MVC24GB3_STAGE
-MVC24GB3_AUTHORITY
+B4 maintenance install
+  -> validate local/root scope
+  -> prove no active or ambiguous VPN/WG/tun state
+  -> require explicit local confirmation
+  -> recheck underlay and VPN state
+  -> delegate mutation to B2 host-guard installation
+
+B4 maintenance release
+  -> prove no active or ambiguous VPN/WG/tun state
+  -> require explicit local confirmation
+  -> reopen/reattach the B2 transaction
+  -> issue a one-use disarm witness
+  -> delegate owned release/runtime retirement to B3
 ```
 
-but the current `source/` tree contains no `mvc24gb3_*` definition. The B4 `install`, `release`, and `status` entrypoints themselves also have no callers elsewhere in current source.
+B3 therefore was a real historical **owned release/retirement stage**, not another firewall shape. Its historical module was `combined-operational-host-guard-release.sh`; historical audits reference dedicated B3 release tests, but those files and the module itself are no longer present in the retained tree. Current production contains no `mvc24gb3_*` implementation. B3 should therefore be documented as **retired historical architecture**, not assigned a new production stage name.
 
-This is not evidence that B4 can simply be deleted. It is evidence that the B3/B4 maintenance surface must be classified as active, dormant, test-only, or dead code before semantic renaming. R1 makes no change.
+B4 originally meant the **interactive maintenance safety/orchestration boundary** around B2/B3. It deliberately granted no OpenVPN clone, activation, recovery or policy-transition authority. It guarded maintenance with safe-scope checks, conservative no-active-VPN observation, explicit local confirmation and rechecks immediately before mutation.
+
+Later operational documentation also uses **`B4 guard` / `B4 quarantine`** as shorthand for the resulting three-table fail-closed nftables state:
+
+```text
+inet    *_preclone_quarantine
+bridge  *_preclone_bridge
+netdev  *_preclone_underlay
+```
+
+That shorthand is historically understandable but architecturally ambiguous: B2 installed/attested the owned firewall transaction, while B4 originally controlled whether interactive maintenance was safe to invoke. Future semantic production names should distinguish the **protected firewall state** from any **maintenance/admission checks** instead of carrying `B4` forward.
+
+The current B4 module still contains a call to the removed `mvc24gb3_release_once` in an apparently dormant maintenance path. That is now a **legacy/dead-code classification item**, not evidence that B3 must be recreated. R1 makes no runtime change.
+
+Historical evidence used for this clarification includes the retained Stage-8 recovery runbook and B4 maintenance/recovery tests under `.handoff/development-history/`. Emergency rollback is intentionally separate from normal B3/B4 release authority: it removes only the owned protected-firewall tables, preserves unrelated nftables state, and deliberately retains lifecycle journals/evidence.
 
 ## 7. Historical checkpoint labels still present in production comments
 
@@ -359,8 +385,8 @@ The runtime modules contain 508 references to 54 distinct historical labels:
 | A3 | 22 | Current stage identifier |
 | B1 | 6 | Current stage identifier |
 | B2 | 53 | Current stage identifier |
-| B3 | 3 | Legacy/unresolved stage reference |
-| B4 | 10 | Current/legacy mixed module identifier |
+| B3 | 3 | Historical retired release-stage reference |
+| B4 | 10 | Historical maintenance identifier; later protected-firewall shorthand |
 | C1 | 58 | Current stage identifier |
 | C2 | 7 | Current stage identifier |
 | C3 | 31 | Current stage identifier |
@@ -439,7 +465,7 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gd3` | 16 | Parallel WG planning | `wg_parallel_plan_*` |
 | `mvc24pub` | 16 | Shared public read-only/session helpers | Name each helper by actual data/action; no generic project prefix |
 | `mvc24gc5` | 15 | OVPN NM activation | `ovpn_activation_*` |
-| `mvc24gb4` | 13 | Local guard admission/legacy maintenance | Split based on B4 dead/live-path analysis |
+| `mvc24gb4` | 13 | Surviving host-guard safety/admission helpers plus dormant historical maintenance wrappers | Rename live helpers by purpose; classify/remove dormant wrappers separately |
 | `mvc24gc11` | 13 | Tunnel output policy candidate | `ovpn_output_policy_plan_*` |
 | `mvc24gc3` | 13 | Held guarded OVPN preparation | `guarded_ovpn_preparation_*` |
 | `mvc24gc4` | 13 | Local OVPN admission/preflight | `ovpn_preflight_*` plus legacy-path names |
@@ -516,7 +542,7 @@ This table records **manifest definition order**, not runtime execution order.
 | 011 | `combined-operational-preclone-quarantine-offline.sh` | Read-only nft shape validation/reference batch export used in guard preparation | Name contains historical/offline wording; header uses `Agent 4, Step 2B2C3F14` |
 | 012 | `combined-operational-host-guard-plan.sh` | B1 read-only host guard/quarantine plan | Filename already semantic; symbols/comments retain B1 |
 | 013 | `combined-operational-host-guard-transaction.sh` | B2 owned guard installation, lock, attestation and reattachment | Filename already semantic; symbols/comments retain B2 |
-| 014 | `combined-operational-host-guard-acceptance.sh` | B4 local scope/underlay/no-active-VPN admission plus dormant maintenance wrappers | Filename semantic but module has mixed active/legacy responsibilities and unresolved B3 reference |
+| 014 | `combined-operational-host-guard-acceptance.sh` | Surviving host-guard scope/underlay/no-active-VPN safety checks plus dormant historical B4 maintenance wrappers | Filename semantic but module mixes live safety/admission helpers with a retired B3 release dependency |
 | 015 | `combined-operational-ovpn-native-clone-adapter.sh` | A1 NM-native temporary OVPN clone | Semantic filename; header/symbols retain A1 |
 | 016 | `combined-operational-ovpn-temporary-harden.sh` | A2 hardening/readback of temporary OVPN clone | Semantic filename; header/symbols retain A2 |
 | 017 | `combined-operational-ovpn-guarded-prepare.sh` | A3 guarded composition of clone + hardening | Semantic filename; header/symbols retain A3 |
@@ -649,9 +675,11 @@ The current public preflight genuinely calls C4 read-only checks, while the same
 
 Before module/function renaming, classify which C4 entrypoints are live, test seams, intentionally dormant, or dead. A later split may be cleaner than forcing one name over the mixed module.
 
-### 13.3 B4/B3 needs dead-code analysis
+### 13.3 Surviving B4 maintenance wrappers need dead-code analysis
 
-As described above, B4 retains an undefined B3 release dependency in a currently uncalled maintenance path. That should be understood before naming or deleting anything.
+Historical evidence now establishes that B3 was the normal owned host-guard release/runtime-retirement stage and B4 was the interactive maintenance safety/orchestration wrapper around B2/B3. B3 itself is retired from the current source. The surviving B4 module still retains an undefined B3 release dependency in an apparently uncalled maintenance path.
+
+Before semantic renaming, separate the genuinely live B4-derived admission/safety helpers from dormant install/release/status wrappers. Do not recreate B3 merely to satisfy historical structure, and do not use `B4` as the semantic name for the protected firewall state.
 
 ### 13.4 Intentional Bash overrides are architecture, not incidental duplication
 
@@ -796,9 +824,10 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- Resolve ambiguous candidates such as C2, C4, C7 and B4.
+- Resolve ambiguous candidates such as C2, C4 and C7.
+- Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
-- Classify B3/B4 and other dormant surfaces before naming them.
+- Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
 - No runtime change unless the user explicitly approves combining this with filename changes.
 
 ### Candidate R4+ — semantic function renames, one subsystem at a time
@@ -853,7 +882,7 @@ The primary readability problem is systemic but tractable:
 - several current filenames already contain useful semantic tails, so the refactor does not require reinventing every concept;
 - persistent records and recovery schemas must be kept separate from ordinary source-symbol cleanup;
 - the existing deterministic build and structural-equivalence machinery gives unusually strong support for small mechanical refactors;
-- B3/B4 and a few mixed-responsibility families need caller/dead-code analysis before naming decisions.
+- B3 is now understood as a retired historical owned-release stage; surviving B4 maintenance wrappers and a few other mixed-responsibility families still need caller/dead-code analysis before naming decisions.
 
 The safest next step is **discussion of this inventory and the proposed semantic vocabulary**. No production rename should begin until the stage names and ambiguous subsystem boundaries are agreed.
 
