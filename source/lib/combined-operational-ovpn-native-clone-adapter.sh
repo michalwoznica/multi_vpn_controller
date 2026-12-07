@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Gate A1 (release focus): REAL nmcli-native temporary clone adapter.
-# Not sourced/wired by mvc or its public controller. Deliberately
-# UNREACHABLE on a real host pending production host-guard verification.
-# Unit tests substitute both witness functions and the nmcli executable.
-# Never interpret clone success as password availability, authentication,
-# TLS parity, safe profile hardening, activation or recovery authority.
+# OpenVPN temporary clone creation primitive. Creates one NetworkManager-native
+# temporary derivative only while the caller supplies authenticated guard and
+# saved-profile witnesses. The guarded preparation path provides those witnesses;
+# public connect additionally journals the clone name and observed UUID through
+# the optional pre/post mutation hooks below. Clone creation alone proves no
+# password availability, authentication, TLS parity, hardening, activation or
+# recovery authority.
 #
 # nmcli's native clone can ask NetworkManager/libnm for the source's secrets.
 # The native subprocess (not Bash) handles this. NM may keep the resulting
@@ -22,15 +23,16 @@ mvc24ga_reset() {
     MVC24GA_AUTHORITY=none
 }
 
-# These intentionally deny until connected to the authenticated root guard,
-# private transaction lock and independently checked source/NM owner.
-# DO NOT replace them with shell-variable-only permission bits.
+# Fail-closed defaults. The guarded preparation owner replaces them with
+# witnesses backed by the authenticated host guard, held transaction lock and
+# independently checked saved-profile/NetworkManager identity. Never replace
+# these witnesses with shell-variable-only permission bits.
 mvc24ga_live_guard_witness() { return 1; }
 mvc24ga_nm_source_witness() { return 1; }
 
-# Optional pre-mutation observer. The physically proven private composition keeps
-# this no-op definition. The public controller overrides it to durably bind the
-# unique clone name before NetworkManager receives the clone write.
+# Optional lifecycle observers. The default preparation path leaves them as
+# no-ops; public connect overrides them to durably bind the unique clone name
+# before the NetworkManager write and the resulting UUID after readback.
 mvc24ga_preclone_intent_hook() { return 0; }
 mvc24ga_postclone_identity_hook() { return 0; }
 
@@ -64,9 +66,8 @@ mvc24ga_clone_temporary_once() {
         return 1
     fi
     mvc24ga_live_guard_witness && mvc24ga_nm_source_witness "$source_uuid" || return 1
-    # Public composition may bind this unguessable, pre-checked-absent name to a
-    # root-owned same-boot journal. The default private hook is a no-op, so the
-    # physically proven private lifecycle is behaviorally unchanged. A public
+    # Public connect may bind this unguessable, pre-checked-absent name to a
+    # root-owned same-boot journal. The default hook is a no-op. Any overriding
     # hook failure aborts before the first possible NetworkManager write.
     mvc24ga_preclone_intent_hook "$source_uuid" "$new_name" || return 1
     # Mark the attempt before the first possible NetworkManager write.
@@ -84,8 +85,9 @@ mvc24ga_clone_temporary_once() {
     [[ $new_uuid != *$'\n'* && $new_uuid != "$source_uuid" ]] &&
         mvc24ga_uuid_valid "$new_uuid" || return 1
     mvc24ga_live_guard_witness || return 1
-    # Once NM returns a stable UUID, public composition may durably bind it
-    # before A2 changes connection.id from the random raw-clone name.
+    # Once NetworkManager returns a stable UUID, public connect may durably bind
+    # it before temporary-profile hardening changes connection.id from the
+    # random raw-clone name.
     mvc24ga_postclone_identity_hook "$source_uuid" "$new_name" "$new_uuid" || return 1
     MVC24GA_CLONE_UUID=$new_uuid
     MVC24GA_CLONE_NAME=$new_name

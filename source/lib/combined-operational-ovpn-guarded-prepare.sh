@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Release Gate A3: compose A1 native temporary clone and A2 hardening.
-# No public controller integration and no permission to install the host guard.
-# The GUARD witness deliberately DENIES on a real host until an audited,
-# held-lock, directly kernel-attested production guard exists. Do not substitute
-# boolean environment switches or caller-supplied nft snapshots.
-# NetworkManager GetSettings excludes secrets. This workflow proves only exact
-# non-secret settings under quarantine, never unattended authentication.
+# OpenVPN guarded profile preparation. Orchestrates temporary clone creation and
+# temporary-profile hardening under authenticated guard/source preparation
+# witnesses used by the guarded OpenVPN bootstrap transaction. It neither
+# installs nor releases the host guard and grants no VPN activation authority.
+# NetworkManager GetSettings excludes secrets, so preparation proves exact
+# non-secret derivative settings
+# under quarantine, never unattended authentication.
 
 mvc24ga3_reset() {
     MVC24GA3_STAGE=unverified
@@ -14,22 +14,21 @@ mvc24ga3_reset() {
     MVC24GA3_SOURCE_UUID=
     MVC24GA3_SOURCE_FILE=
     MVC24GA3_SCRATCH=
-    # Same-process authenticated A3 identity, never a standalone authority.
+    # Same-process authenticated preparation evidence, never standalone authority.
     MVC24GA3_PREPARED_SOURCE_UUID=
     MVC24GA3_PREPARED_CLONE_UUID=
     MVC24GA3_SOURCE_SHA256=
     MVC24GA3_DERIVATIVE_SHA256=
 }
 
-# The single missing live-authority integration is deliberately visible.
+# Delegate guard authority to the shared OpenVPN preparation witness. Absence of
+# that binding is a hard denial; this layer never manufactures authority locally.
 mvc24ga3_guard_witness() {
-    # Missing C2 binding is a hard denial. This does not make A3 publicly
-    # callable; the controller entry point remains locked.
     declare -F mvc24gc2_guard_witness >/dev/null && mvc24gc2_guard_witness
 }
 
-# Read-only NetworkManager callbacks. Require a verified held controller lock,
-# NM owner identity and profile object identity at both ends of a capture.
+# Read-only NetworkManager callbacks. Require the authenticated held transaction
+# lock, NM owner identity and profile object identity at both ends of a capture.
 mvc24ga3_nm_identity() {
     declare -F mvc24op_session_nm_identity >/dev/null || return 1
     mvc24op_session_nm_identity || return 1
@@ -111,8 +110,8 @@ mvc24ga3_source_format() {
     mvc24op_candidate_plan "$file" 1 >/dev/null || return 1
 }
 
-# The A1/A2 witness callbacks are deliberately bound to this controller.
-# Unoverridden guard_witness() refuses every attempt on real hosts.
+# Bind the clone and hardening primitives to this preparation owner so both use
+# the same authenticated guard and saved-profile identity witnesses.
 mvc24ga_live_guard_witness() { mvc24ga3_guard_witness; }
 mvc24ga_nm_source_witness() { mvc24ga3_source_witness "$1"; }
 mvc24ga2_guard_witness() { mvc24ga3_guard_witness; }
@@ -166,7 +165,8 @@ mvc24ga3_execute_locked() {
     # The source must still be a typed OpenVPN profile with no secondaries, and
     # any source drift or loss of NM ownership remains a hard denial. The raw
     # clone is created only under the independently attested deny-all guard,
-    # then A2 explicitly hardens the derivative to autoconnect=false.
+    # then the hardening primitive explicitly sets the derivative to
+    # autoconnect=false.
     MVC24GA3_STAGE=clone-attempted-no-activation-authority
     MVC24GA3_STEP=raw-temporary-clone
     mvc24ga_clone_temporary_once "$source_uuid" || return 1
@@ -185,7 +185,8 @@ mvc24ga3_execute_locked() {
     [[ ${MVC24GA2_STATE:-} == quarantined-exact-nonsecret-settings-verified &&
        ${MVC24GA2_AUTHORITY:-} == none && ${MVC24GA_AUTHORITY:-} == none ]] || return 1
     # Preserve just immutable evidence identifiers while discarding the
-    # sensitive private JSON snapshots. Re-read from NM at C1 admission.
+    # sensitive private JSON snapshots. Re-read from NetworkManager before the
+    # endpoint-pinned bootstrap transition.
     local source_hash derivative_hash
     # Fingerprints cover the complete typed settings map except validated
     # NetworkManager connection.timestamp runtime metadata. That property is

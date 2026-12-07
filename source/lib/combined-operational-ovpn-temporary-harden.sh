@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x — release Gate A2.
-# Real nmcli *temporary* clone-hardening primitive; NOT wired to the public
-# controller. Both authentication callbacks are permanent denials until a
-# separately audited real-host root guard + NM identity/readback binding exists.
-# No passwords, GetSecrets, activation, deletion or firewall modification here.
-# Requires independently guarded A1 raw clone and authenticated, private typed
-# source/projection, then obtains two fresh NetworkManager GetSettings snapshots.
-# Success is only settings parity; secret custody, TLS and VPN remain unproven.
+# OpenVPN temporary profile hardening primitive. The guarded preparation owner
+# supplies authenticated guard/source witnesses and invokes this only for the raw
+# temporary clone created by the clone primitive. This function changes only the
+# temporary derivative settings and verifies two fresh NetworkManager GetSettings
+# readbacks against the expected projection. It does not obtain passwords or
+# GetSecrets, activate/delete a profile, or modify firewall state. Success proves
+# exact non-secret settings parity only; secret custody, TLS and VPN remain
+# unproven.
 
 mvc24ga2_reset() {
     MVC24GA2_STATE=unverified
@@ -26,7 +26,8 @@ mvc24ga2_private_regular() {
 # Args: authenticated source typed GetSettings, independently built exact
 # derivative projection, two PRECREATED private empty 0600 GetSettings outputs.
 # All source content is sensitive metadata and must never be printed/logged.
-# A2 does not own any of these paths and never removes a clone on failure.
+# This primitive does not own any of these paths and never removes a clone on
+# failure.
 mvc24ga2_harden_once() {
     MVC24GA2_STATE=blocked
     MVC24GA2_AUTHORITY=none
@@ -58,9 +59,9 @@ mvc24ga2_harden_once() {
     mvc24op_preview_verify "$source" "$expected" "$clone_uuid" "$remote" || return 1
     # NetworkManager may omit connection.autoconnect from GetSettings when the
     # saved VPN profile uses its default/effective value. Treat only an absent
-    # key as that valid default; if present it must remain a typed boolean. A3
-    # separately requires no secondaries. The derivative nevertheless MUST be
-    # hardened and read back as explicit false by the exact checks below.
+    # key as that valid default; if present it must remain a typed boolean. The
+    # guarded preparation owner separately requires no secondaries. The
+    # derivative nevertheless MUST be hardened and read back as explicit false.
     MVC24GA2_STEP=source-autoconnect-shape
     jq -e '.data[0].connection as $connection |
            if ($connection | has("autoconnect")) then
@@ -105,8 +106,8 @@ mvc24ga2_harden_once() {
         mvc24op_preview_verify "$source" "$output" "$clone_uuid" "$remote" || return 1
     done
     # NetworkManager connection.timestamp is validated read-only runtime
-    # metadata. C23O already excludes it from source/derivative identity and
-    # later lifecycle fingerprints. Apply the same narrow rule between the two
+    # metadata. The shared settings identity/fingerprint helpers exclude it from
+    # source/derivative comparisons. Apply the same narrow rule between the two
     # immediate inactive-clone readbacks: all other typed settings must remain
     # semantically identical, while a valid timestamp may change.
     MVC24GA2_STEP=readbacks-semantic-stability
