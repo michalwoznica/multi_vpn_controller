@@ -196,7 +196,7 @@ Historical mapping:
 D2 -> D3 -> D4
 ```
 
-D2/D3 are largely assessment/planning inputs to the public preflight; D4 owns the live mutation and teardown sequence.
+That historical sequence no longer maps cleanly to three production stages. D2 remains a shared read-only saved-WG/underlay assessment used by combined, protected-WG and split-WG preflight. D3 has become a mixed helper module: its live profile/source/prefix helpers are shared across WG modes, while its old endpoint-route planner and parallel-guard preview have no current runtime callers. D4 still owns the combined parallel-WG start/teardown sequence, but several of its profile/route/observation primitives are also reused by the standalone WG modes. Section 6.11 records the resulting split/classification model.
 
 ### 5.3 Combined disconnect / convergence
 
@@ -334,9 +334,9 @@ This table includes both current runtime stages and historical stages that still
 | C18 | Read-only precommit stability witness for the C13 OUTPUT transition: capture stable NM active-connection, kernel route and host-DNS/NSS evidence while C1 still blocks ordinary OUTPUT, then after C13 seals intent require the same evidence plus guard/lock/intent continuity immediately before commit | Called only by C13, once before intent and once after intent; grants no mutation or traffic authority | `combined-operational-c18-precommit-dns-gate.sh` | `ovpn_output_precommit_witness` |
 | C19 | Own the durable OVPN stop/handback transaction: construct the exact C11 -> C1 OUTPUT handback, publish immutable stop intent before the nft mutation, verify exact C1, issue NetworkManager disconnect at most once, and classify success only from observed no-VPN + C1 poststate. A separate truthful already-absent intent supports published sessions where OpenVPN disappeared independently | Stop boundary only: C1 deliberately remains installed and the temporary clone/journals remain owned for C23T; C19 grants no guard release or final cleanup authority | `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn_stop_transaction` |
 | C23T | Own final session convergence after C19: reconstruct authenticated C3/C7/C13/C19 ownership, prove no VPN + exact C1 + post-session safety, publish/execute one-shot owned-guard release, publish/execute one-shot temporary-clone deletion, publish an archive plan, move all live journals into the same-boot completed archive, close the original lock, and resume interrupted finalization without blind mutation retry | Finalization boundary from stopped OVPN with C1 retained to baseline networking + archived same-boot evidence; once the archive plan exists, continuation is filesystem-only | `combined-operational-c23t-session-finalize.sh` | `session_finalization` |
-| D2 | Read-only semantic assessment of a saved WG profile | Combined and WG preflight | `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg_profile_assessment` |
-| D3 | Construct temporary WG profile, pinned endpoint-route and parallel-guard plan | Combined preflight/planning | `combined-operational-d3-wireguard-parallel-plan.sh` | `wg_parallel_plan` |
-| D4 | Publish/activate/verify/tear down live parallel WG while OVPN owns ordinary Internet | Combined live session | `combined-operational-d4-wireguard-parallel-live.sh` | `wg_parallel_session` |
+| D2 | Read-only assessment of one saved WG profile plus its currently reachable IPv4 endpoint candidates and physical-underlay provenance: validate constrained keyfile shape, resolve endpoint candidates, require all candidates to use one underlay/source/gateway, and ensure AllowedIPs cannot capture the endpoint transport, underlay source or gateway | Shared preflight input for combined, standalone protected-WG and standalone split-WG modes; grants no mutation authority and its clean-host endpoint answers are diagnostic rather than live-session authority | `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg_saved_profile_assessment` |
+| D3 | **Mixed helper surface, not one current stage:** live common helpers validate the WG IPv4 source/private prefixes and build the pinned temporary profile; combined-specific guard-parameter/preview code remains in the same file, while the old endpoint-route planner and D3 parallel-guard writer have no current runtime callers | Shared by combined/standalone WG preflight, D4 and public reconciliation. Split live common profile semantics from dormant/combined-specific planning before choosing a module name | `combined-operational-d3-wireguard-parallel-plan.sh` | **Do not preserve `wg_parallel_plan` as the module concept; split/classify first** |
+| D4 | **Primary combined-mode role:** own the live parallel WG start/teardown around protected OVPN: protected-DNS endpoint re-resolution, durable WG intent, temporary profile publication, owned endpoint route, parallel guard, WG activation/observation, private hold routes, C11 guard restoration and residue removal. **Shared role:** several profile/route/hash/observation primitives are reused by standalone protected/split WG modes | Combined lifecycle owner, plus a mixed set of common WG runtime primitives; public connect/disconnect intentionally override its authority callbacks | `combined-operational-d4-wireguard-parallel-live.sh` | `wg_parallel_session_lifecycle` for the combined owner; extract/name shared WG runtime primitives separately |
 
 ### 6.1 Missing numbers are not documentation gaps
 
@@ -1029,6 +1029,134 @@ C23T -> session-finalization.sh
 
 Both admission callbacks are among the 18 intentional Bash override chains, so later symbol renames must update the default-deny definitions and the composition overrides atomically. More importantly, C19/C23T own a chain of recovery-consumed persistent records; source-level names can be cleaned independently, but the serialized record magics/fields must remain frozen unless a separately approved schema migration is performed (section 13.9).
 
+
+### 6.11 D2/D3/D4 clarification — shared WG assessment/primitives versus combined parallel lifecycle
+
+The current source no longer supports treating D2, D3 and D4 as three equivalent sequential production stages. Their historical labels describe how the first combined WG+OVPN vertical was developed, but later standalone protected-WG and split-WG modes reused substantial parts of the same code.
+
+The current relationship is better represented as:
+
+```text
+saved WG profile
+ |
+ +-- D2: shared read-only saved-profile / endpoint-underlay assessment
+ |      +-- strict saved keyfile discovery and shape validation
+ |      +-- exactly one peer for the supported live paths
+ |      +-- IPv4-only profile / no WG DNS or default-route takeover
+ |      +-- bounded endpoint resolution
+ |      +-- every candidate routes through the selected physical underlay
+ |      `-- capture underlay source/gateway + AllowedIPs evidence
+ |
+ +-- D3 live common primitives
+ |      +-- read the profile's single WG IPv4 source
+ |      +-- validate RFC1918/private AllowedIPs
+ |      +-- prove endpoint is outside those prefixes
+ |      `-- write the pinned temporary WG profile
+ |          [used by combined and standalone WG paths]
+ |
+ +-- D3 retained historical/planning pieces
+ |      +-- endpoint /32 route argv planner      [no current caller]
+ |      `-- prospective parallel-guard writer   [no current caller]
+ |          live D4 has a stronger guard writer
+ |
+ `-- live mode-specific lifecycle
+        +-- combined: D4 parallel WG session lifecycle
+        +-- protected WG: standalone protected-WG module, reusing D4 primitives
+        `-- split WG: standalone split-WG module, reusing D4 primitives
+```
+
+#### D2 — shared saved-WG profile and underlay assessment
+
+`mvc24gd2_assess_saved_profile` is a live read-only preflight component in all three WG-capable public modes. It validates the selected saved profile, resolves each supported peer endpoint to a bounded IPv4 candidate set, requires every candidate to route through the already-selected physical underlay with one consistent source/gateway, and rejects AllowedIPs that would capture the endpoint transport, underlay source or gateway.
+
+The endpoint candidates produced by this clean-host assessment are **not** themselves authority for the combined live session. D4 deliberately re-resolves the saved endpoint after protected OVPN DNS exists and then binds the selected live answer to its own durable intent. D2 is therefore best understood as **`wg_saved_profile_assessment`**, not a “first dual vertical” gate.
+
+Provisional function-level direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gd2_find_saved_keyfile` | Find exactly one root-owned saved NM WG keyfile for a UUID | `wg_saved_profile_keyfile_find` |
+| `mvc24gd2_validate_keyfile` | Validate the constrained saved WG profile shape without live networking | `wg_saved_profile_shape_valid` |
+| `mvc24gd2_resolve_ipv4_candidates` | Resolve one numeric/hostname endpoint to a bounded unique IPv4 set | `wg_endpoint_ipv4_candidates_resolve` |
+| `mvc24gd2_disjoint_ipv4_prefixes` | Prove the selected AllowedIPs are pairwise disjoint IPv4 prefixes | `wg_allowed_ipv4_prefixes_disjoint` |
+| `mvc24gd2_assess_saved_profile` | Perform the saved-profile plus physical-underlay assessment | `wg_saved_profile_assess` |
+
+A semantic filename such as `wg-saved-profile-assessment.sh` now describes D2 more accurately than the current stage-coded name.
+
+#### D3 — mixed live helpers plus stale planning artifacts
+
+D3 is the clearest example in the D-family where a one-to-one module rename would be misleading. Its **live** helpers are not specifically parallel-mode code:
+
+- `mvc24gd3_keyfile_ipv4_source` is called by combined, standalone protected-WG and standalone split-WG preflight/lifecycle code;
+- `mvc24gd3_private_ipv4_prefix` is reused by all WG modes plus public reconciliation;
+- `mvc24gd3_write_pinned_profile` is the common pinned temporary-profile constructor used by D4's publication path;
+- `mvc24gd3_valid_temp_ifname` and `mvc24gd3_endpoint_not_captured` support those same profile semantics.
+
+By contrast, `mvc24gd3_prepare_endpoint_route` has no current runtime caller, and `mvc24gd3_write_parallel_guard_candidate` also has no current runtime caller. The latter is additionally **not equivalent to the live D4 guard constructor**: D4's current parallel guard adds an explicit drop of each WG private prefix on the OVPN tunnel before the ordinary OVPN accept, preventing selected private destinations from falling back through OVPN during WG route transitions. The old D3 preview predates that stronger live invariant.
+
+Accordingly, **`wg_parallel_plan` should not become the semantic identity of the whole D3 module**. Before implementation, split/classify it into:
+
+```text
+live shared profile semantics / pinned-profile construction
+        versus
+combined-specific or dormant planning artifacts
+```
+
+Provisional live-helper direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gd3_valid_temp_ifname` | Validate the temporary WG interface/profile name | `wg_temporary_interface_valid` |
+| `mvc24gd3_keyfile_ipv4_source` | Read/validate the one supported WG IPv4 source address | `wg_profile_ipv4_source_read` |
+| `mvc24gd3_private_ipv4_prefix` | Validate the currently supported RFC1918 AllowedIP prefix | `wg_private_ipv4_prefix_valid` |
+| `mvc24gd3_endpoint_not_captured` | Prove an endpoint is outside the selected AllowedIPs | `wg_endpoint_outside_allowed_ips` |
+| `mvc24gd3_write_pinned_profile` | Build the root-only temporary profile with one numeric pinned endpoint | `wg_pinned_temporary_profile_write` |
+| `mvc24gd3_guard_parameters` | Validate combined parallel-guard inputs | `wg_parallel_guard_parameters_valid` **if retained with combined code** |
+| `mvc24gd3_prepare_endpoint_route` | Historical/non-called route-plan builder | Classify/remove or relocate before renaming; do not preserve merely for D3 symmetry |
+| `mvc24gd3_write_parallel_guard_candidate` | Historical/non-called weaker parallel-guard preview | Classify/remove or archive; do not mechanically rename as the live guard plan |
+
+#### D4 — combined lifecycle owner with shared WG runtime primitives
+
+D4 still has a coherent **combined-mode lifecycle owner**: `mvc24gd4_start_once` performs protected-DNS endpoint re-resolution -> durable intent/profile publication -> owned endpoint route -> parallel guard -> WG activation/observation. `mvc24gd4_stop_once` performs private-prefix hold installation -> WG down -> exact C11 OVPN guard restoration -> endpoint-route removal -> temporary-profile removal -> final OVPN-only/hold-state verification. The hold routes are released only after C19 has stopped OpenVPN, preventing WG private destinations from falling back through OVPN during the handoff.
+
+That combined responsibility is accurately described by **`wg_parallel_session_lifecycle`**. `wg_parallel_session` is close, but `lifecycle` better communicates that the module owns both start and the first teardown phase rather than merely representing an active state.
+
+However, the file also contains **shared WG runtime primitives** reused by standalone protected and split modes, including dependency/hash helpers, preflight-state binding, temporary-profile publication, owned endpoint-route operations and WG/NM/kernel observations. `mvc24gd4_authority_witness` is intentionally overridden later by public connect/disconnect so those shared primitives can be admitted under the correct mode-specific authority. Therefore the eventual implementation should not simply rename every `mvc24gd4_*` symbol to `wg_parallel_*`.
+
+Provisional direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gd4_prepare_from_preflight` | Bind read-only WG source/underlay/temp identity into process-local live preparation state | `wg_session_preflight_bind` |
+| `mvc24gd4_publish_profile` | Publish/load the exact pinned temporary WG profile | `wg_temporary_profile_publish` |
+| `mvc24gd4_add_endpoint_route` | Add and verify the owned physical-underlay endpoint /32 route | `wg_endpoint_route_add_owned` |
+| `mvc24gd4_endpoint_route_observed` | Verify the exact owned endpoint /32 route | `wg_endpoint_route_owned_witness` |
+| `mvc24gd4_wg_nm_active` | Verify the exact temporary WG connection is NM-active | `wg_nm_active_witness` |
+| `mvc24gd4_wg_kernel_endpoint` | Verify kernel WG fwmark/peer endpoint identity | `wg_kernel_endpoint_witness` |
+| `mvc24gd4_authority_witness` | Mode-sensitive authority callback, intentionally overridden by public composition | `wg_runtime_authority_witness` |
+| `mvc24gd4_resolve_protected_endpoint` | Re-resolve/bind the combined WG endpoint through protected OVPN DNS | `wg_parallel_endpoint_resolve_protected` |
+| `mvc24gd4_write_parallel_guard_candidate` | Build the live fail-closed combined OVPN+WG guard | `wg_parallel_guard_candidate_write` |
+| `mvc24gd4_parallel_guard_observation` | Verify the exact combined parallel guard | `wg_parallel_guard_witness` |
+| `mvc24gd4_activate_wg` | Execute the one-shot combined WG activation and classify by observed poststate | `wg_parallel_activate_once` |
+| `mvc24gd4_start_once` | Execute the combined parallel-WG start lifecycle | `wg_parallel_start_once` |
+| `mvc24gd4_add_private_hold_routes` | Install exact private-prefix fail-closed holds before WG teardown | `wg_private_hold_routes_install` |
+| `mvc24gd4_restore_openvpn_guard` | Restore exact OVPN-only C11 guard after WG is down | `wg_parallel_restore_ovpn_guard` |
+| `mvc24gd4_stop_once` | Teardown WG residue to OVPN-only + private-hold handoff | `wg_parallel_teardown_to_ovpn_hold_once` |
+| `mvc24gd4_release_private_hold_after_openvpn_stop` | Remove private holds only after authenticated OVPN stop/absence | `wg_private_hold_routes_release_after_ovpn_stop` |
+
+The D4 runtime at `/run/mvc-wireguard` and its intent/marker evidence are also consumed by public partial-WG reconciliation and by persistent public records that hash the D4 intent. Those serialized strings/fields are recovery schema, not ordinary readability targets. Source identifiers can be renamed independently, but record magics such as the current D4 intent magic and fields such as `d4_intent_sha` should remain frozen unless a separate schema migration is approved.
+
+Recommended module direction after classification:
+
+```text
+D2 -> wg-saved-profile-assessment.sh
+D3 -> split shared WG profile-semantics/build primitives from dormant/combined-specific planning
+D4 -> wg-parallel-session-lifecycle.sh for the combined owner,
+      with shared WG runtime primitives extracted/named separately where practical
+```
+
+D4's `mvc24gd4_authority_witness` and `mvc24gd4_post_openvpn_cleanup_witness` are among the intentional Bash override chains. Any later rename/split must preserve their final public owners and source order atomically.
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -1099,7 +1227,7 @@ The following table groups **distinct function names** in the exact 49-module ru
 | Current prefix | Distinct functions | Current semantic area | Rename direction |
 |---|---:|---|---|
 | `mvc24pube` | 72 | Incomplete/early OVPN public reconciliation | Name by observed/reconciled state and action |
-| `mvc24gd4` | 42 | Parallel WG live lifecycle | `wg_parallel_*` concepts |
+| `mvc24gd4` | 42 | Mixed namespace: combined parallel-WG lifecycle owner plus shared WG profile/route/hash/observation primitives reused by standalone WG modes | `wg_parallel_*` only for combined lifecycle actions; move shared primitives to responsibility-specific `wg_*` names |
 | `mvc24gc23t` | 39 | Finalization state machine: stopped-session reconstruction, post-stop safety, owned-guard release, clone deletion, archive/resume | `session_finalization_*` / phase-specific actions |
 | `mvc24gwg` | 35 | Standalone protected WG lifecycle | `wg_protected_*` concepts |
 | `mvc24pubc` | 32 | Public connect coordinator | `connect_*` or mode-specific connect actions |
@@ -1116,8 +1244,8 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gb1` | 18 | Host guard plan | `host_guard_plan_*` |
 | `mvc24ga3` | 16 | Guarded OVPN preparation | `ovpn_profile_preparation_*` |
 | `mvc24gc1` | 16 | Pinned OVPN endpoint guard transition | `ovpn_endpoint_guard_*` |
-| `mvc24gd2` | 16 | WG source profile assessment | `wg_profile_*` |
-| `mvc24gd3` | 16 | Parallel WG planning | `wg_parallel_plan_*` |
+| `mvc24gd2` | 16 | Shared saved-WG profile shape, endpoint resolution and physical-underlay assessment | `wg_saved_profile_*` / `wg_endpoint_*` / underlay-witness names |
+| `mvc24gd3` | 16 | Mixed namespace: live shared WG profile/source/prefix helpers plus dormant historical endpoint-route/parallel-guard planning | Split/classify first; common `wg_profile_*`/`wg_*` helpers versus retained combined planning only if still needed |
 | `mvc24pub` | 16 | Shared public read-only/session helpers | Name each helper by actual data/action; no generic project prefix |
 | `mvc24gc5` | 15 | Guarded NetworkManager OVPN activation + immediate active-NM witnesses | `ovpn_nm_activation_*` / witness-specific names |
 | `mvc24gb4` | 13 | Surviving host-guard safety/admission helpers plus dormant historical maintenance wrappers | Rename live helpers by purpose; classify/remove dormant wrappers separately |
@@ -1222,9 +1350,9 @@ This table records **manifest definition order**, not runtime execution order.
 | 036 | `combined-preflight.sh` | General read-only preflight helpers | Semantic but broad; stale “Phase C” comment |
 | 037 | `combined-networkmanager-backend.sh` | NetworkManager profile/backend primitives | Semantic; stale “development only” comment |
 | 038 | `combined-operational-openvpn-composition.sh` | OVPN start/stop/finalize composition and admission overrides | Semantic filename; header dominated by C23R/C23U history |
-| 039 | `combined-operational-d2-wireguard-semantic-readonly.sh` | Strict saved WG profile assessment | **Stage-coded filename; rename required** |
-| 040 | `combined-operational-d3-wireguard-parallel-plan.sh` | Parallel WG profile/endpoint-route/guard plan | **Stage-coded filename; rename required** |
-| 041 | `combined-operational-d4-wireguard-parallel-live.sh` | Live combined-mode WG activation/verification/teardown | **Stage-coded filename; rename required** |
+| 039 | `combined-operational-d2-wireguard-semantic-readonly.sh` | Shared read-only saved-WG profile + endpoint-underlay assessment used by all WG-capable public modes | **Stage-coded filename and obsolete first-dual-vertical header; semantic responsibility is shared WG preflight, not a combined-only D2 stage** |
+| 040 | `combined-operational-d3-wireguard-parallel-plan.sh` | Mixed: live common WG profile/source/prefix helpers and pinned-profile builder plus uncalled historical endpoint-route/parallel-guard planning | **Do not direct-rename as `wg-parallel-plan`; split/classify live common helpers from dormant/combined-specific artifacts first** |
+| 041 | `combined-operational-d4-wireguard-parallel-live.sh` | Combined parallel-WG start/teardown lifecycle plus shared WG runtime primitives reused by standalone protected/split modes | **Stage-coded filename and stale private-only header; combined lifecycle is semantic, but whole-file `wg_parallel_*` renaming would misname shared primitives** |
 | 042 | `combined-operational-wireguard-protected.sh` | Standalone protected WG lifecycle | Filename already reasonably semantic; header uses C23BJ Stage 2 |
 | 043 | `combined-operational-wireguard-split.sh` | Standalone WG split lifecycle | Filename already reasonably semantic; header uses C23BL Stage 3 |
 | 044 | `combined-operational-public-reconcile.sh` | Public reconciliation of authenticated partial WG startup/dropout | Semantic but broad; header uses C23BD |
@@ -1258,9 +1386,9 @@ These are discussion candidates only.
 | `combined-operational-c18-precommit-dns-gate.sh` | `ovpn-output-precommit-witness.sh` |
 | `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn-stop-transaction.sh` |
 | `combined-operational-c23t-session-finalize.sh` | `session-finalization.sh` |
-| `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg-profile-assessment.sh` |
-| `combined-operational-d3-wireguard-parallel-plan.sh` | `wg-parallel-plan.sh` |
-| `combined-operational-d4-wireguard-parallel-live.sh` | `wg-parallel-session.sh` |
+| `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg-saved-profile-assessment.sh` |
+| `combined-operational-d3-wireguard-parallel-plan.sh` | **Split/classify first**: live shared WG profile-semantics/pinned-profile helpers; retain a `wg-parallel-guard-plan` surface only if current-source dead-code review proves it is still needed |
+| `combined-operational-d4-wireguard-parallel-live.sh` | Prefer split: combined owner `wg-parallel-session-lifecycle.sh`; extract/name shared WG runtime primitives separately where practical |
 
 A separate decision is needed later about whether the common `combined-operational-` filename prefix itself adds useful information. R1 does **not** assume it should be removed.
 
@@ -1297,6 +1425,9 @@ Examples:
 | `combined-operational-c17-held-openvpn-vertical.sh` | `PRIVATE, DEFAULT-DENY`; `NOT imported by any production/public tool` | Describe the live protected-start sequence invoked by the OVPN composition layer, including its intentional admission override and its role as orchestration rather than a durable transaction owner |
 | `combined-operational-c19-protected-openvpn-stop.sh` | `Release-critical disconnect component; NOT imported by a public or host entry`; `No public entry point` | Describe the live durable OVPN-stop/handback transaction invoked through composition and the C19 ownership helpers reused directly by public disconnect/dropout reconciliation; retain the explicit C1-retained/no-release boundary |
 | `combined-operational-c23t-session-finalize.sh` | `PRIVATE / DEFAULT-DENY`; says it has no public/live admission | Describe the live session-finalization state machine reached through composition/public disconnect recovery: reconstruct stopped ownership, safely release guard, delete exact clone, archive/retire journals and resume without blind retry |
+| `combined-operational-d2-wireguard-semantic-readonly.sh` | `first physically testable WG+OpenVPN vertical`; `first prototype` framing | Describe the shared saved-WG profile/endpoint-underlay assessment now reused by combined, protected-WG and split-WG modes |
+| `combined-operational-d3-wireguard-parallel-plan.sh` | `first parallel WireGuard+OpenVPN stage`; presents all contents as one future/non-admitting plan | Describe the live common WG profile/source/prefix primitives accurately; classify the currently uncalled route-plan/parallel-guard preview separately |
+| `combined-operational-d4-wireguard-parallel-live.sh` | `PRIVATE`; `NOT part of the public mvc CLI`; authority said to exist only through the old local-console driver | Describe the production combined parallel-WG lifecycle, shared runtime primitives, public authority override chain and fail-closed teardown invariants |
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
@@ -1434,6 +1565,13 @@ Consequently, do not mechanically replace historical labels inside serialized va
 
 The readability refactor should first rename **source concepts around the frozen protocol**: e.g. `ovpn_stop_transaction_*` and `session_finalization_*`. That preserves recovery compatibility while making the implementation understandable.
 
+
+### 13.10 D3/D4 do not support a file-by-file `parallel` namespace rename
+
+Current callers prove that the historical D-family boundaries have been reused across modes. D3's live source/prefix/profile helpers and multiple D4 profile/route/observation helpers are consumed by standalone protected-WG and split-WG code as well as the combined path. At the same time, D4's `start_once`/`stop_once`, parallel guard and private-hold handoff remain genuinely combined-specific.
+
+Therefore a mechanical `mvc24gd3_* -> wg_parallel_plan_*` or `mvc24gd4_* -> wg_parallel_*` pass would make several common helpers less accurate. The implementation checkpoint must first classify symbols as **shared WG primitive**, **combined parallel lifecycle**, or **dormant historical planning artifact**. D4's authority/post-OVPN-cleanup callbacks also participate in intentional override chains, and `/run/mvc-wireguard` intent evidence is recovery-consumed schema. Both constraints must be preserved during any later split.
+
 ## 14. What is deliberately deferred
 
 R1 proposes **no change** to the following:
@@ -1538,7 +1676,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17 and C19/C23T roles are now semantically mapped; continue with WireGuard-stage boundaries.
+- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17, C19/C23T and D2/D3/D4 roles are now semantically mapped; the major historical A/B/C/D stage vocabulary is now covered.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -1549,9 +1687,9 @@ These are **proposals only**, not an approved implementation plan.
 Possible small families:
 
 1. WG peer/parser helpers (`wg23*`);
-2. D2 WG profile assessment;
-3. D3 WG parallel planning;
-4. D4 WG parallel live lifecycle;
+2. D2 shared saved-WG profile/underlay assessment;
+3. D3 shared WG profile-semantics/pinned-profile helpers **after** dormant planning classification;
+4. D4 combined parallel-WG lifecycle plus its shared runtime primitives, split/renamed as one override-aware subsystem;
 5. A1/A2/A3 OVPN profile preparation (rename as one override-aware subsystem);
 6. B1/B2 guard plan/transaction;
 7. individual C-stage OVPN families;
