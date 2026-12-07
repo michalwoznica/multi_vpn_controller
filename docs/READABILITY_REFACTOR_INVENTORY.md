@@ -1157,6 +1157,159 @@ D4 -> wg-parallel-session-lifecycle.sh for the combined owner,
 
 D4's `mvc24gd4_authority_witness` and `mvc24gd4_post_openvpn_cleanup_witness` are among the intentional Bash override chains. Any later rename/split must preserve their final public owners and source order atomically.
 
+
+### 6.12 Standalone protected/split WG lifecycles and combined WG reconciliation
+
+The standalone WG modules and the public reconciliation module make the D2/D3/D4 boundary more concrete. They confirm that the live WG architecture consists of **mode-specific lifecycle owners built on shared WG identity/profile/route primitives**, not a single D2 -> D3 -> D4 pipeline.
+
+The current production relationship is:
+
+```text
+shared WG assessment / runtime primitives
+        |
+        +-- protected WG lifecycle
+        |      B2 deny-all guard
+        |        -> pinned temporary WG profile
+        |        -> owned endpoint /32 route
+        |        -> standalone WG-only protected guard
+        |        -> WG activation
+        |        -> owned-state convergence
+        |        -> guard release
+        |        -> runtime retirement
+        |
+        +-- split WG lifecycle
+        |      dedicated split.lock, NO B2/B4 guard
+        |        -> pinned temporary WG profile
+        |        -> owned endpoint /32 route
+        |        -> WG activation
+        |        -> private AllowedIPs via WG
+        |        -> ordinary Internet/DNS remains on underlay
+        |        -> owned-state convergence
+        |        -> runtime retirement
+        |
+        `-- combined D4 lifecycle
+               protected OVPN + parallel WG
+                     |
+                     `-- combined WG reconciliation
+                            partial start / OVPN loss / OVPN convergence
+                              -> no WG residue + exact C11 + full private holds
+                              -> OpenVPN-side convergence continues elsewhere
+```
+
+#### Standalone protected WG — a real lifecycle owner, but not a perfectly isolated module
+
+`combined-operational-wireguard-protected.sh` owns the complete standalone kill-switched WG mode. Its preflight uses D2/D3 shared profile semantics, then `mvc24gwg_start_once` installs B2, publishes the D4-backed temporary WG identity, installs the owned endpoint route, replaces the raw B2 deny-all OUTPUT shape with the exact WG-only protected guard, and activates/observes the temporary WG connection. Ordinary physical Internet remains fail-closed; only DHCP, the pinned WG transport and profile-derived private destinations are admitted.
+
+Its stop path is also a real finalization boundary: converge the authenticated WG profile/link/endpoint-route to absence, release only the owned three-table guard, prove final safety, close the B2 lock and retire the public/controller/runtime roots. It also has a distinct **pre-D4 partial-start** recovery path for the narrow failure window after B2 installation but before `/run/mvc-wireguard` intent exists.
+
+The module therefore has a coherent high-level concept: **`wg_protected_session_lifecycle`**. However, two important helpers are already shared with split mode:
+
+- `mvc24gwg_temp_profile_inventory_absent` is used by split-mode cleanup checks;
+- `mvc24gwg_converge_owned_network_once` is the generic authenticated temporary-WG profile/link/endpoint-route convergence primitive used by both protected and split stop paths.
+
+Those helpers should eventually move to shared WG runtime/cleanup vocabulary rather than inherit a `wg_protected_*` prefix merely because they currently live in the protected module.
+
+Provisional direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gwg_preflight_readonly` | Read-only protected-WG admission/preparation | `wg_protected_preflight` |
+| `mvc24gwg_install_b2` | Install the initial fail-closed host guard for protected WG | `wg_protected_host_guard_install` |
+| `mvc24gwg_extend_guard` | Transition B2 to the exact standalone WG-only protected guard | `wg_protected_guard_transition` |
+| `mvc24gwg_active_observed` | Verify active protected WG + private routing + exact guard | `wg_protected_active_witness` |
+| `mvc24gwg_start_once` | Execute the protected-WG start lifecycle | `wg_protected_start_once` |
+| `mvc24gwg_release_guard_once` | One-shot/observation-driven release of the owned protected guard | `wg_protected_guard_release_once` |
+| `mvc24gwg_stop_once` | Converge protected WG to baseline and retire runtime | `wg_protected_stop_once` |
+| `mvc24gwg_reconcile_pre_d4_partial_start_once` | Recover the authenticated B2-only pre-D4 partial-start boundary | `wg_protected_pre_intent_partial_start_reconcile_once` |
+| `mvc24gwg_temp_profile_inventory_absent` | Shared temporary-WG profile absence witness | `wg_temporary_profile_absent_witness` |
+| `mvc24gwg_converge_owned_network_once` | Shared authenticated WG profile/link/route convergence to absence | `wg_owned_network_converge_to_absent_once` |
+
+Protected WG also owns durable same-boot release records (`mvc-wireguard-protected-release-v1` and the pre-D4 release record). Those record magics/field order are recovery protocol, not ordinary source-readability strings.
+
+#### Standalone split WG — independent lifecycle with no host firewall ownership
+
+`combined-operational-wireguard-split.sh` is semantically distinct from protected WG. It deliberately creates **no B2/B4 nftables guard**. Instead it serializes the public session with a dedicated `split.lock`, reuses the shared D4 intent/profile/endpoint-route ownership machinery, and proves that:
+
+- selected private AllowedIPs route through the temporary WG interface;
+- ordinary IPv4 continues through the original physical underlay;
+- no MVC B4 tables exist;
+- no other managed VPN is active.
+
+Its stop path reuses the shared owned-WG convergence primitive, then retires `/run/mvc-wireguard`, the public transaction and `split.lock`. There is no firewall handback/release phase because split mode never owns the host guard.
+
+The lifecycle concept is therefore **`wg_split_session_lifecycle`**. The file does contain one structural outlier: `mvc24pubc_connect_wireguard_split_once` is a **public connect coordinator** (transaction publication, authority establishment and cleanup decisions), not an internal split-WG primitive. During later module cleanup it should move with the other public connect coordinators rather than force public orchestration into the split lifecycle namespace.
+
+Provisional direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gws_lock_*` | Same-boot split-mode public-session serialization | `wg_split_lock_*` |
+| `mvc24gws_preflight_readonly` | Read-only split-WG admission/preparation | `wg_split_preflight` |
+| `mvc24gws_active_observed` | Verify WG private routing while Internet remains on underlay and no guard exists | `wg_split_active_witness` |
+| `mvc24gws_start_once` | Execute split-WG start | `wg_split_start_once` |
+| `mvc24gws_stop_once` | Converge owned WG state and retire the split session | `wg_split_stop_once` |
+| `mvc24pubc_connect_wireguard_split_once` | Public connect transaction/coordinator for split mode | Move to public-connect responsibility; candidate `connect_wireguard_split_once` |
+
+The fixed `split.lock` path, public transaction mode value `wireguard-split`, and shared D4 intent are same-boot lifecycle compatibility state. They should not be mechanically renamed together with Bash identifiers.
+
+#### Public WG reconciliation — actually combined/D4 reconciliation, not a generic WG recovery layer
+
+`combined-operational-public-reconcile.sh` has a broader filename than its current runtime responsibility. Exact caller review shows that its mutation entrypoints are consumed by the **combined OVPN + WG** connect/disconnect coordinators; standalone protected and split WG paths do not call this module for their normal convergence.
+
+Its job is to authenticate and inventory D4-owned WG residue, then normalize several combined-session failure/dropout shapes to one safe handoff:
+
+```text
+no authenticated WG residue
++ exact OVPN C11 OUTPUT guard
++ full private-prefix unreachable holds
+```
+
+From that handoff, the public coordinator can stop/adopt OpenVPN and later release the private holds. The module itself does **not** finalize the OVPN session and does not own a new durable transaction journal; authority comes from the caller's public connect/disconnect state, held B2 lock, and reconstructed immutable D4 intent.
+
+Current live cases include:
+
+- partial D4 startup during CONNECT cleanup;
+- OpenVPN already absent while authenticated WG/D4 residue survives;
+- OpenVPN still owned but degraded/converging while WG residue must be removed first.
+
+The older `mvc24pubr_published_wg_absent_observed` and `mvc24pubr_reconcile_published_wg_absent_to_openvpn_hold` helpers remain loaded/tested but have **no current production coordinator caller** in the v2.4.6 source; they should be classified before a rename rather than silently folded into the live path.
+
+The module concept is therefore **`wg_parallel_reconciliation`** (or equivalently combined-WG reconciliation), not generic `public_reconcile`.
+
+Provisional direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24pubr_context_witness` | Prove combined public authority + B2 lock for D4 reconciliation | `wg_parallel_reconcile_authority_witness` |
+| `mvc24pubr_nm_inventory` | Classify exact temporary WG NM profile state | `wg_parallel_nm_inventory` |
+| `mvc24pubr_kernel_inventory` | Classify exact temporary WG kernel link state | `wg_parallel_kernel_inventory` |
+| `mvc24pubr_route_inventory` | Classify owned/absent WG endpoint route | `wg_parallel_endpoint_route_inventory` |
+| `mvc24pubr_keyfile_inventory` | Classify exact temporary keyfile residue | `wg_parallel_keyfile_inventory` |
+| `mvc24pubr_hold_inventory` | Classify private-hold routes as absent/full/partial | `wg_private_hold_inventory` |
+| `mvc24pubr_guard_inventory` | Classify exact C11 versus combined parallel guard | `wg_parallel_guard_inventory` |
+| `mvc24pubr_reconcile_partial_d4_to_openvpn_hold` | Normalize partial D4 startup to OVPN+C11+holds | `wg_parallel_partial_start_reconcile_to_ovpn_hold` |
+| `mvc24pubr_reconcile_d4_to_c11_hold_openvpn_absent` | Normalize surviving D4/WG after OVPN dropout | `wg_parallel_reconcile_after_ovpn_dropout` |
+| `mvc24pubr_reconcile_d4_to_c11_hold_openvpn_convergence` | Normalize WG first while the owned OVPN side is converging | `wg_parallel_reconcile_before_ovpn_stop` |
+| `mvc24pubr_published_wg_absent_observed` / `...reconcile_published_wg_absent...` | Retained/tested inverse-dropout helpers with no current runtime caller | Classify as dormant/compatibility surface before renaming or removal |
+
+Recommended module direction after classification:
+
+```text
+combined-operational-wireguard-protected.sh
+    -> wg-protected-session-lifecycle.sh
+       (extract shared owned-WG cleanup helpers first/with the rename)
+
+combined-operational-wireguard-split.sh
+    -> wg-split-session-lifecycle.sh
+       (move the public split CONNECT wrapper to public-connect)
+
+combined-operational-public-reconcile.sh
+    -> wg-parallel-reconciliation.sh
+       (classify the currently uncalled published-WG-dropout helpers separately)
+```
+
+These are structural/naming recommendations only. R1K does not move code, alter record formats, change firewall policy or change any lifecycle authority.
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -1229,18 +1382,18 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24pube` | 72 | Incomplete/early OVPN public reconciliation | Name by observed/reconciled state and action |
 | `mvc24gd4` | 42 | Mixed namespace: combined parallel-WG lifecycle owner plus shared WG profile/route/hash/observation primitives reused by standalone WG modes | `wg_parallel_*` only for combined lifecycle actions; move shared primitives to responsibility-specific `wg_*` names |
 | `mvc24gc23t` | 39 | Finalization state machine: stopped-session reconstruction, post-stop safety, owned-guard release, clone deletion, archive/resume | `session_finalization_*` / phase-specific actions |
-| `mvc24gwg` | 35 | Standalone protected WG lifecycle | `wg_protected_*` concepts |
+| `mvc24gwg` | 35 | Protected-WG lifecycle owner **plus shared owned-WG cleanup/profile-absence helpers reused by split mode** | `wg_protected_*` for protected-only actions; extract shared cleanup to responsibility-specific `wg_*` names |
 | `mvc24pubc` | 32 | Public connect coordinator | `connect_*` or mode-specific connect actions |
 | `mvc24pubd` | 32 | Public disconnect coordinator | `disconnect_*` / convergence action |
 | `mvc24gc19` | 22 | Durable OVPN stop transaction: C11 -> C1 handback, stop intent, one-shot NM disconnect, poststate observation | `ovpn_stop_*` / `ovpn_endpoint_guard_handback_*` |
 | `mvc24op` | 21 | **Mixed unrelated operational helpers** | Split by actual responsibility; do not mechanically preserve one prefix |
 | `mvc24gb2` | 20 | Host guard transaction/lock/journal | `host_guard_*` / `session_lock_*` |
 | `mvc24gco` | 20 | OVPN lifecycle composition | `ovpn_session_*` or direct action names |
-| `mvc24gws` | 20 | Standalone split WG | `wg_split_*` concepts |
+| `mvc24gws` | 20 | Split-WG lifecycle + dedicated split lock; module also contains the public split CONNECT coordinator | `wg_split_*` for lifecycle/lock; move public coordinator to connect responsibility |
 | `mvc24b` | 19 | Routing/firewall guard primitives | Name by nft/route policy responsibility |
 | `mvc24gc13` | 19 | Durable protected-OUTPUT transition transaction, intent journal, poststate verification and non-authoritative failure diagnostics | `ovpn_output_transition_*` / record-specific names |
 | `mvc24gc7` | 19 | Durable OVPN activation transaction / ownership journal / read-only reattachment | `ovpn_activation_transaction_*` / record-specific names |
-| `mvc24pubr` | 19 | Public partial-WG reconciliation | `wg_reconcile_*` / state-specific actions |
+| `mvc24pubr` | 19 | Combined/D4 WG reconciliation: inventory and converge authenticated partial/dropout WG state to exact C11 + private holds | `wg_parallel_reconcile_*` / state-specific combined-WG actions |
 | `mvc24gb1` | 18 | Host guard plan | `host_guard_plan_*` |
 | `mvc24ga3` | 16 | Guarded OVPN preparation | `ovpn_profile_preparation_*` |
 | `mvc24gc1` | 16 | Pinned OVPN endpoint guard transition | `ovpn_endpoint_guard_*` |
@@ -1353,9 +1506,9 @@ This table records **manifest definition order**, not runtime execution order.
 | 039 | `combined-operational-d2-wireguard-semantic-readonly.sh` | Shared read-only saved-WG profile + endpoint-underlay assessment used by all WG-capable public modes | **Stage-coded filename and obsolete first-dual-vertical header; semantic responsibility is shared WG preflight, not a combined-only D2 stage** |
 | 040 | `combined-operational-d3-wireguard-parallel-plan.sh` | Mixed: live common WG profile/source/prefix helpers and pinned-profile builder plus uncalled historical endpoint-route/parallel-guard planning | **Do not direct-rename as `wg-parallel-plan`; split/classify live common helpers from dormant/combined-specific artifacts first** |
 | 041 | `combined-operational-d4-wireguard-parallel-live.sh` | Combined parallel-WG start/teardown lifecycle plus shared WG runtime primitives reused by standalone protected/split modes | **Stage-coded filename and stale private-only header; combined lifecycle is semantic, but whole-file `wg_parallel_*` renaming would misname shared primitives** |
-| 042 | `combined-operational-wireguard-protected.sh` | Standalone protected WG lifecycle | Filename already reasonably semantic; header uses C23BJ Stage 2 |
-| 043 | `combined-operational-wireguard-split.sh` | Standalone WG split lifecycle | Filename already reasonably semantic; header uses C23BL Stage 3 |
-| 044 | `combined-operational-public-reconcile.sh` | Public reconciliation of authenticated partial WG startup/dropout | Semantic but broad; header uses C23BD |
+| 042 | `combined-operational-wireguard-protected.sh` | Standalone protected-WG kill-switched lifecycle, B2/guard release/finalization, plus shared owned-WG cleanup primitives reused by split mode | **Filename is broadly semantic, but shared cleanup helpers should be extracted/named generically; header still uses C23BJ Stage 2** |
+| 043 | `combined-operational-wireguard-split.sh` | Standalone split-WG lifecycle with dedicated split lock and no host guard; also contains the public split CONNECT coordinator | **Filename is broadly semantic, but public connect orchestration should move out; header still uses C23BL Stage 3** |
+| 044 | `combined-operational-public-reconcile.sh` | Combined/D4 WG reconciliation: authenticate/inventory WG residue and converge partial-start/OVPN-loss states to no WG residue + exact C11 + private holds | **`public-reconcile` is too broad; current runtime callers are combined-mode only. Candidate concept: `wg-parallel-reconciliation`** |
 | 045 | `combined-operational-public-openvpn-early-reconcile.sh` | Reconcile incomplete OVPN start before/around activation intent | Semantic; header uses C23BE/C23BF Stage 7 |
 | 046 | `combined-operational-public-readonly.sh` | Public list/status/profile-identity read-only operations | Semantic; header uses C23AT/C23AX |
 | 047 | `combined-operational-public-connect.sh` | Public connect transaction and mode coordinators | Semantic; header uses C23BE/C23BF Stage 6 |
@@ -1433,8 +1586,9 @@ Examples:
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
 | public connect/disconnect | `C23BE + C23BF Stage 6` | Describe current public transaction/convergence responsibilities |
 | early OVPN reconcile | `C23BE + C23BF Stage 7` | Describe current incomplete-start reconciliation |
-| protected WG | `C23BJ Stage 2` | Describe standalone protected WG lifecycle |
-| split WG | `C23BL Stage 3` | Describe standalone split WG lifecycle |
+| protected WG | `C23BJ Stage 2` | Describe the live protected-WG kill-switched lifecycle, its B2/guard release boundaries and shared cleanup helpers |
+| split WG | `C23BL Stage 3` | Describe the live no-guard split-WG lifecycle, dedicated split lock and public-connect boundary |
+| `combined-operational-public-reconcile.sh` | `C23BD` partial-start framing no longer covers OVPN-dropout/convergence callers | Describe combined/D4 WG reconciliation to the C11 + private-hold handoff; classify the currently uncalled inverse-dropout helpers separately |
 
 This is a strong candidate for the first source-changing readability phase because comments can be corrected without changing symbol linkage or serialized formats. It should still be done in bounded groups and reviewed against current call sites.
 
@@ -1572,6 +1726,19 @@ Current callers prove that the historical D-family boundaries have been reused a
 
 Therefore a mechanical `mvc24gd3_* -> wg_parallel_plan_*` or `mvc24gd4_* -> wg_parallel_*` pass would make several common helpers less accurate. The implementation checkpoint must first classify symbols as **shared WG primitive**, **combined parallel lifecycle**, or **dormant historical planning artifact**. D4's authority/post-OVPN-cleanup callbacks also participate in intentional override chains, and `/run/mvc-wireguard` intent evidence is recovery-consumed schema. Both constraints must be preserved during any later split.
 
+
+### 13.11 Standalone WG modules expose two structural seams before renaming
+
+The standalone WG caller graph reveals two ownership leaks created by incremental development rather than by current semantics.
+
+First, `combined-operational-wireguard-protected.sh` owns generic authenticated WG cleanup helpers (`mvc24gwg_temp_profile_inventory_absent` and `mvc24gwg_converge_owned_network_once`) that split mode directly consumes. Those helpers are not protected-firewall concepts and should not acquire protected-only names merely because of their present file location.
+
+Second, `combined-operational-wireguard-split.sh` defines `mvc24pubc_connect_wireguard_split_once`, which is a public transaction/authority coordinator rather than a split runtime primitive. A later structural cleanup should move that wrapper beside the other public connect coordinators while keeping split's lock/lifecycle helpers together.
+
+`combined-operational-public-reconcile.sh` has the inverse naming problem: its filename is generic, but current production callers are specifically the combined D4/WG cleanup paths. It creates no standalone reconciliation authority and no new durable journal; it consumes public authority + B2 + D4 ownership evidence and converges to the C11/private-hold handoff. The two retained published-WG-absent helpers currently have tests but no production coordinator caller and must be classified before deletion or renaming.
+
+These seams argue for **small moves around proven caller boundaries**, not a namespace-wide rewrite. Persistent WG release/intent records, public transaction mode strings and same-boot fixed runtime paths remain compatibility/schema work and are not part of an ordinary symbol rename.
+
 ## 14. What is deliberately deferred
 
 R1 proposes **no change** to the following:
@@ -1676,7 +1843,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17, C19/C23T and D2/D3/D4 roles are now semantically mapped; the major historical A/B/C/D stage vocabulary is now covered.
+- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17, C19/C23T, D2/D3/D4, standalone protected/split WG, and combined WG reconciliation roles are now semantically mapped; the major historical stage vocabulary and WG mode boundaries are now covered.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -1690,11 +1857,12 @@ Possible small families:
 2. D2 shared saved-WG profile/underlay assessment;
 3. D3 shared WG profile-semantics/pinned-profile helpers **after** dormant planning classification;
 4. D4 combined parallel-WG lifecycle plus its shared runtime primitives, split/renamed as one override-aware subsystem;
-5. A1/A2/A3 OVPN profile preparation (rename as one override-aware subsystem);
-6. B1/B2 guard plan/transaction;
-7. individual C-stage OVPN families;
-8. public connect/disconnect/reconciliation families;
-9. dispatcher and generic helper families.
+5. standalone protected/split WG lifecycles and combined WG reconciliation, extracting shared owned-WG cleanup and relocating the split public CONNECT wrapper;
+6. A1/A2/A3 OVPN profile preparation (rename as one override-aware subsystem);
+7. B1/B2 guard plan/transaction;
+8. individual C-stage OVPN families;
+9. public connect/disconnect/reconciliation families;
+10. dispatcher and generic helper families.
 
 Each family should be reviewed before implementation. No global `mvc24 -> ...` replacement should be attempted.
 
