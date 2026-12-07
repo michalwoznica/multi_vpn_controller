@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Gate C8: PRIVATE NON-ADMITTING NetworkManager credential-custody preflight.
-# This is strictly a read-only check of typed GetSettings metadata. It cannot
-# determine whether NM can deliver a password to the OpenVPN plugin, whether
-# an external secret agent may prompt, or whether authentication will succeed.
-# Do not source it from public/real-host entry points. Never call GetSecrets,
-# nmcli --show-secrets, activate, delete, modify, nft, DNS or recovery here.
+# Read-only OpenVPN credential-policy metadata preflight. It runs after guarded
+# profile preparation and before NetworkManager activation while the bootstrap
+# transaction lock, endpoint-pinned guard and prepared-profile identity remain
+# authenticated. Typed GetSettings metadata is used to constrain secret-policy
+# flags and prove source/temporary-derivative continuity without reading secrets.
+#
+# A positive result does NOT prove that NetworkManager can deliver a password to
+# the OpenVPN plugin, that an external secret agent will not prompt, or that
+# authentication will succeed. Never call GetSecrets, nmcli --show-secrets,
+# activate, delete, modify, nft, DNS or recovery here. No activation authority.
 
 mvc24gc8_reset() {
     MVC24GC8_STAGE=unverified
@@ -23,9 +27,9 @@ mvc24gc8_authorize_recovery() { return 1; }
 # A flag of zero means NM is responsible for storage, NOT secret availability.
 # Not-required (4) is valid only for optional secondary secrets.
 # challenge-response-flags is an NM/OpenVPN secondary secret policy. Its
-# NOT_SAVED value (2) is recognised for an optional, dynamic challenge, as
-# in the pre-existing Phase D verifier; unlike the primary password's flag,
-# it is not proof that a required credential is absent. A future challenge
+# NOT_SAVED value (2) is recognised for an optional, dynamic challenge; unlike
+# the primary password's flag, it is not proof that a required credential is
+# absent. A future challenge
 # could still require a prompt, so this cannot establish no-prompt operation.
 # All primary/proxy/cert unsaved or agent-owned flags remain rejected.
 mvc24gc8_metadata_policy() {
@@ -76,10 +80,11 @@ mvc24gc8_same_flags() {
     [[ $source_flags == "$clone_flags" ]]
 }
 
-# Requires the already held C3 root transaction lock, exact C1 kernel guard,
-# and C5's independent A3 source/derivative identity witness. Captures only
-# GetSettings (which excludes secrets) in private tmpfs and erases snapshots.
-# A positive result means metadata continuity only, never no-prompt proof.
+# Requires the already-held bootstrap transaction lock, exact endpoint-pinned
+# kernel guard, and independent prepared source/derivative identity witnesses.
+# Captures only GetSettings (which excludes secrets) in private tmpfs and erases
+# snapshots. A positive result means metadata continuity only, never no-prompt
+# proof.
 mvc24gc8_preflight_locked() {
     mvc24gc8_reset
     (( $# == 0 )) || return 1

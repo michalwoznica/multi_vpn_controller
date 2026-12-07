@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Gate C14: private, strictly READ-ONLY NetworkManager native-clone custody
-# witness. Requires C8 to have completed under C3/B2 lock. Verifies that
-# NetworkManager reports a saved source and an UNSAVED temporary derivative.
+# Read-only NetworkManager profile-persistence witness used after credential
+# metadata preflight and before activation, under the same authenticated
+# bootstrap transaction. It verifies that NetworkManager reports the saved
+# source with Flags == 0 and the temporary derivative as UNSAVED/non-generated.
 #
-# This does NOT call GetSecrets, show secret values, inspect user keyrings,
-# open keyfiles, start NM, activate VPN, edit profiles or change the firewall.
-# UNSAVED (bit 0) alone does NOT prove the derivative has no backing file:
-# NM also uses this bit for unsaved edits to backed profiles. The separate
-# native `nmcli connection clone --temporary` contract is therefore essential.
-# Most importantly: this does NOT prove that libnm obtained a password or
-# that an unrelated registered agent will not prompt. No activation authority.
+# This does NOT call GetSecrets, show secret values, inspect user keyrings, open
+# keyfiles, start NM, activate VPN, edit profiles or change the firewall. UNSAVED
+# (bit 0) alone does NOT prove the derivative has no backing file because NM also
+# uses it for unsaved edits to backed profiles; the native
+# `nmcli connection clone --temporary` contract remains essential. This witness
+# also does NOT prove password delivery or absence of an external-agent prompt.
+# No activation authority.
 
 mvc24gc14_reset() {
     MVC24GC14_STAGE=unverified

@@ -25,9 +25,9 @@ MODULE|020|6c87b6421a15837280b019a241b98c124c556be3eea2220cdaf00d5f5cd872aa|sour
 MODULE|021|0f8db5056b6d6b888506d88c0a5bf21b600febe777e15625ff2bf24d6e3b2ea9|source/lib/combined-operational-c5-openvpn-activation.sh|ordered-runtime-module
 MODULE|022|dee0e2a007deadc0c6fdc91ac6456c3f01116fa8cc815afb0e65d19abc166268|source/lib/combined-operational-c6-active-tunnel-observation.sh|ordered-runtime-module
 MODULE|023|76ff1cfd101de4c2331b26d02ccd0b9d1d574e5368ff6f411cef61b37c79fb7a|source/lib/combined-operational-c7-sameboot-activation-reconciliation.sh|ordered-runtime-module
-MODULE|024|61f9ca8dffe23f060ee37965d4ef6c32f594cbf4f5cadfd5cbd10f368dfffc59|source/lib/combined-operational-c8-credential-custody-preflight.sh|ordered-runtime-module
-MODULE|025|71ead28bd920b677b83cfae21326fec809459b665c7047c044286b8d80769893|source/lib/combined-operational-c14-nm-native-custody.sh|ordered-runtime-module
-MODULE|026|e54e24ee763d6fec6cff66836da950bc860d06fb6b6fbef96b5c21834b64acee|source/lib/combined-operational-c9-held-activation-sequence.sh|ordered-runtime-module
+MODULE|024|a3ed8ddb7dc8e4100f6e9ea03ab448a6cecc8489ff0ee47b90c64d5a38d8b857|source/lib/combined-operational-c8-credential-custody-preflight.sh|ordered-runtime-module
+MODULE|025|6358c2574a2aacac78e02711cfb04513657417f34630ae31836ee7eb28273cfa|source/lib/combined-operational-c14-nm-native-custody.sh|ordered-runtime-module
+MODULE|026|3940e5e77acda8f2519df2ff898845e5e3dbed4f599e314a8837f89321431554|source/lib/combined-operational-c9-held-activation-sequence.sh|ordered-runtime-module
 MODULE|027|7a2ee246aa52746dc87022376b9c8d87179b5e57a758b9e28e46ade985f6e9f6|source/lib/combined-operational-c11-tunnel-egress-candidate.sh|ordered-runtime-module
 MODULE|028|780b1437e3e4d56e1ca4380602d66d81d1158436ad0379ad74dc0495d557ecbf|source/lib/combined-operational-c16-protected-dns-acceptance.sh|ordered-runtime-module
 MODULE|029|7dd036df626035fa759a41556a33c462c1ba4a6f8716f759d1a534075064ea27|source/lib/combined-operational-c18-precommit-dns-gate.sh|ordered-runtime-module
