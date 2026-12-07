@@ -50,9 +50,28 @@ TESTS=(
 )
 
 passed=0
+failed=0
+failed_tests=()
+
 for test_name in "${TESTS[@]}"; do
   printf '\n==> %s\n' "$test_name"
-  (cd "$SOURCE" && bash "$HERE/$test_name")
-  passed=$((passed + 1))
+  if (cd "$SOURCE" && bash "$HERE/$test_name"); then
+    passed=$((passed + 1))
+  else
+    rc=$?
+    failed=$((failed + 1))
+    failed_tests+=("$test_name:$rc")
+  fi
 done
+
 printf '\nRESULT: public regression suite %d/%d tests passed\n' "$passed" "${#TESTS[@]}"
+
+if (( failed > 0 )); then
+  printf 'FAILED: %d test file(s):\n' "$failed"
+  for entry in "${failed_tests[@]}"; do
+    test_name=${entry%%:*}
+    rc=${entry##*:}
+    printf '  %s (exit %s)\n' "$test_name" "$rc"
+  done
+  exit 1
+fi
