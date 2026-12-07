@@ -319,7 +319,7 @@ This table includes both current runtime stages and historical stages that still
 | C1 | Change bootstrap quarantine from DHCP-only style guard to a guard that additionally permits the authenticated pinned OVPN transport endpoint | During guarded OVPN preparation; retained during OVPN stop handback | `combined-operational-c1-bootstrap-transition.sh` | `ovpn_endpoint_guard_transition` |
 | C2 | Reusable read-only witnesses for the held B2 lock/guard transaction, prepared OVPN derivative shape, stable physical endpoint route, and fresh source/clone/endpoint identity | Reused inside A3/C3 and by later activation/public ownership checks; grants no mutation authority | `combined-operational-c2-identity-binding.sh` | `ovpn_preparation_witnesses` |
 | C3 | Own the guarded OVPN bootstrap transaction: install/attest B2, run A3, discover and authenticate endpoint/route evidence through C2, commit C1, validate the durable C1 transition record, and support fresh-process read-only reattachment | Before OVPN activation; its authenticated transition records remain a foundation for later start/stop/reconciliation stages | `combined-operational-c3-held-lifecycle.sh` | `ovpn_bootstrap_transaction` |
-| C4 | Local root/read-only admission and OVPN source/profile preflight | Public OVPN/combined preflight; module also retains older interactive prepare path | `combined-operational-c4-local-admission.sh` | `ovpn_preflight` plus possible legacy-path separation |
+| C4 | **Live role:** read-only OpenVPN connect preflight that proves source eligibility, local/root scope, no active VPN, exact recovery-tool identity, clean controller runtime, required dependencies, derivative preview, one physical underlay and root-owned NM session identity. **Retained historical role:** interactive local admission into the C3 bootstrap transaction | Public OpenVPN-only and combined preflight consume the read-only half; the interactive prepare/status surface is retained legacy/private machinery rather than the public connect authority | `combined-operational-c4-local-admission.sh` | `ovpn_connect_preflight` for the live responsibility; classify/split or remove the legacy local bootstrap-admission surface separately |
 | C5 | Perform noninteractive NM OpenVPN activation after guarded preparation | Activation transaction | `combined-operational-c5-openvpn-activation.sh` | `ovpn_activation` |
 | C6 | Observe resulting active NM/kernel IPv4 tunnel and routes | Immediately after activation | `combined-operational-c6-active-tunnel-observation.sh` | `ovpn_active_route_observation` |
 | C7 | Publish activation intent, perform C5, observe C6, and reconcile ambiguous same-boot activation result | OVPN activation transaction | `combined-operational-c7-sameboot-activation-reconciliation.sh` | `ovpn_activation_transaction` / `ovpn_activation_reconciliation` |
@@ -518,6 +518,76 @@ The current B4 module still contains a call to the removed `mvc24gb3_release_onc
 
 Historical evidence used for this clarification includes the retained Stage-8 recovery runbook and B4 maintenance/recovery tests under `.handoff/development-history/`. Emergency rollback is intentionally separate from normal B3/B4 release authority: it removes only the owned protected-firewall tables, preserves unrelated nftables state, and deliberately retains lifecycle journals/evidence.
 
+
+### 6.5 C4 clarification — live connect preflight versus historical local bootstrap admission
+
+C4 accumulated two responsibilities at different points in MVC development. They should no longer be treated as one semantic stage.
+
+The live public path is a **read-only OpenVPN connect preflight**:
+
+```text
+saved OVPN source UUID
+        +
+local/root execution scope
+        +
+no active or ambiguous VPN state
+        +
+exact installed emergency-rollback identity
+        +
+no existing controller runtime
+        +
+complete connect-time dependency inventory
+        +
+read-only derivative/source eligibility preview
+        +
+exactly one physical underlay
+        +
+root-owned NetworkManager session identity
+        |
+        v
+OVPN connect-preflight evidence
+  underlay + NM owner + ready stage
+```
+
+That path is consumed by both public OpenVPN-only and combined-mode preflight. It deliberately stops before B2 installation, A3 mutation, C1 transition or VPN activation. In other words, it answers **“is this host/source currently eligible to begin the protected OpenVPN transaction?”**, not **“may this function activate a VPN?”**
+
+The older C4 private path is different:
+
+```text
+read-only C4 preflight
+        |
+local TTY confirmation
+        |
+recheck scope / no-VPN / recovery / underlay / NM owner
+        |
+one-use override of C3 admission witness
+        |
+C3 B2 -> A3 -> C1 bootstrap
+```
+
+That was an operator-reviewed host bootstrap surface from before the public controller became authoritative. Its confirmation text explicitly says no VPN will be activated and ordinary Internet will remain blocked under the guard. The retained functions are therefore better understood as **historical local bootstrap admission**, not as the meaning of current public C4 preflight.
+
+Caller evidence also supports the split. The retained generated runtime has external public callers for `mvc24gc4_preflight`, while `mvc24gc4_prepare_once`, `mvc24gc4_status_readonly` and `mvc24gc4_confirm` have no external call sites there. `mvc24gc4_reset` remains live because the public process initializer resets C4 state. Monolith-specific overrides also replace the recovery/source-preview implementation while preserving the same preflight contract, so those seam functions are part of the live preflight architecture rather than evidence for a separate C4 stage.
+
+The current 2.4.6 handoff confirms the same architectural role: public source admission uses C4, and the 2.4.6 transport work changed C4/public admission only to keep pre-mutation eligibility aligned with the firewall transport capabilities.
+
+Provisional naming direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc4_reset` | Reset process-local preflight/admission evidence | `ovpn_preflight_reset` (after legacy state separation) |
+| `mvc24gc4_recovery_installed` | Prove the installed emergency rollback artifact has the expected trusted identity | `emergency_rollback_identity_valid` |
+| `mvc24gc4_dependencies` | Verify the complete connect-time command inventory before mutation | `connect_dependencies_available` |
+| `mvc24gc4_source_preview` | Read-only early proof that the saved OVPN source can produce an acceptable derivative | `ovpn_source_derivative_preview_valid` |
+| `mvc24gc4_preflight` | Perform the live read-only OpenVPN connect eligibility transaction | `ovpn_connect_preflight` |
+| `mvc24gc4_confirm` | Historical local TTY confirmation before guarded bootstrap | `ovpn_bootstrap_local_confirm` **only if retained** |
+| C4 override of `mvc24gc3_admission_witness` | Historical one-use admission into C3 after local confirmation/rechecks | `ovpn_bootstrap_local_admission_witness` **only if retained** |
+| `mvc24gc4_prepare_once` | Historical interactive C3 bootstrap wrapper | `ovpn_bootstrap_local_prepare_once` **only if retained** |
+| `mvc24gc4_status_readonly` | Historical local wrapper around C3 read-only reattachment | Prefer direct semantic C3 status/reattachment API if any caller still needs it |
+| `mvc24gc4_authorize_*` | Historical deny-only declarations | Do not rename mechanically; classify/remove with the legacy surface if uncalled |
+
+The module-level recommendation is therefore a **split or retirement decision**, not a direct filename substitution. The live half naturally belongs under `ovpn-connect-preflight.sh`. The private local bootstrap half should receive its own name only if a current-source caller/audit proves it is still intentionally supported. Before any deletion, the exact `dev/v2.4.7` tree must be scanned again because R1 is an inventory, not a dead-code-removal authorization.
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -612,7 +682,7 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gb4` | 13 | Surviving host-guard safety/admission helpers plus dormant historical maintenance wrappers | Rename live helpers by purpose; classify/remove dormant wrappers separately |
 | `mvc24gc11` | 13 | Tunnel output policy candidate | `ovpn_output_policy_plan_*` |
 | `mvc24gc3` | 13 | Guarded OVPN bootstrap transaction + C1 transition record validation/reattachment | `ovpn_bootstrap_*` / `ovpn_bootstrap_record_*` |
-| `mvc24gc4` | 13 | Local OVPN admission/preflight | `ovpn_preflight_*` plus legacy-path names |
+| `mvc24gc4` | 13 | Mixed namespace: live OVPN connect preflight plus retained private/local bootstrap admission | `ovpn_preflight_*` for live helpers; legacy admission/status helpers classified separately |
 | `mvc24ga` | 12 | NM-native temporary OVPN clone | `ovpn_temporary_clone_*` |
 | `mvc24g` | 11 | GDBus primitive adapter | `gdbus_*` |
 | `mvc24ga2` | 11 | Temporary OVPN clone hardening | `ovpn_clone_hardening_*` |
@@ -707,7 +777,7 @@ This table records **manifest definition order**, not runtime execution order.
 | 032 | `combined-operational-c17-held-openvpn-vertical.sh` | Top-level protected OVPN start orchestration | **Stage-coded and development-jargon filename; rename required** |
 | 033 | `combined-operational-c19-protected-openvpn-stop.sh` | Protected OVPN firewall handback + NM stop | **Stage-coded filename; semantic tail is useful** |
 | 034 | `combined-operational-c23t-session-finalize.sh` | Final guard release, clone deletion, journal archival and recovery | **Historical checkpoint in filename; rename required** |
-| 035 | `combined-operational-c4-local-admission.sh` | Current public OVPN preflight plus older interactive local prepare surface | **Stage-coded filename and mixed responsibilities; rename/split only after caller classification** |
+| 035 | `combined-operational-c4-local-admission.sh` | Live public OVPN connect preflight plus retained interactive local bootstrap-admission/status surface | **Stage-coded filename and mixed responsibilities; caller classification now shows the live preflight should be separated semantically from the legacy private surface** |
 | 036 | `combined-preflight.sh` | General read-only preflight helpers | Semantic but broad; stale “Phase C” comment |
 | 037 | `combined-networkmanager-backend.sh` | NetworkManager profile/backend primitives | Semantic; stale “development only” comment |
 | 038 | `combined-operational-openvpn-composition.sh` | OVPN start/stop/finalize composition and admission overrides | Semantic filename; header dominated by C23R/C23U history |
@@ -732,7 +802,7 @@ These are discussion candidates only.
 | `combined-operational-c1-bootstrap-transition.sh` | `ovpn-endpoint-guard-transition.sh` |
 | `combined-operational-c2-identity-binding.sh` | `ovpn-preparation-witnesses.sh` |
 | `combined-operational-c3-held-lifecycle.sh` | `ovpn-bootstrap-transaction.sh` |
-| `combined-operational-c4-local-admission.sh` | `ovpn-local-admission.sh` or `ovpn-preflight.sh` after responsibility review |
+| `combined-operational-c4-local-admission.sh` | Prefer split/classification: live `ovpn-connect-preflight.sh`; retain `ovpn-bootstrap-local-admission.sh` only if current-source caller review proves the private interactive path still intentionally supported |
 | `combined-operational-c5-openvpn-activation.sh` | `ovpn-activation.sh` |
 | `combined-operational-c6-active-tunnel-observation.sh` | `ovpn-active-route-observation.sh` |
 | `combined-operational-c7-sameboot-activation-reconciliation.sh` | `ovpn-activation-transaction.sh` or `ovpn-activation-reconciliation.sh` |
@@ -818,11 +888,15 @@ The `mvc24op*` family spans multiple operational helper responsibilities such as
 
 It should **not** become a single replacement family such as `operational_*`. Each helper should move into the semantic family of the data or action it represents.
 
-### 13.2 C4 mixes active preflight with older maintenance/admission surfaces
+### 13.2 C4 contains one live preflight responsibility and one retained legacy admission surface
 
-The current public preflight genuinely calls C4 read-only checks, while the same module also contains older interactive/local prepare functions and authorization denials.
+The C4 review resolves the earlier ambiguity. The live production responsibility is `mvc24gc4_preflight`: public OpenVPN-only and combined-mode preflight call it before any host mutation. It proves the source UUID is valid, execution is local/root-scoped, no VPN is active, the installed emergency rollback tool has the expected identity, no controller runtime already exists, the complete connect-time dependency inventory is available, the saved OpenVPN source can produce an acceptable derivative preview, exactly one physical underlay can be identified, and the NetworkManager session owner is root. Its successful products are read-only preflight evidence (`MVC24GC4_IFACE`, `MVC24GC4_NM_OWNER`, `MVC24GC4_PREFLIGHT_STAGE=ready`), not activation authority.
 
-Before module/function renaming, classify which C4 entrypoints are live, test seams, intentionally dormant, or dead. A later split may be cleaner than forcing one name over the mixed module.
+The same module still carries the older private C4 host-admission experiment: `mvc24gc4_confirm`, the C4 override of `mvc24gc3_admission_witness`, `mvc24gc4_prepare_once`, `mvc24gc4_status_readonly`, and deny-only `mvc24gc4_authorize_*` stubs. In the retained generated-runtime caller scan, `mvc24gc4_preflight` has external public callers while `prepare_once`, `status_readonly` and `confirm` have no external call sites; the interactive path only calls itself internally. Historical C4 documentation confirms that this path was created as a deliberately local, operator-confirmed B2 -> A3 -> C1 bootstrap before public connect existed.
+
+Current 2.4.6 handoff evidence independently confirms that C4 remained part of **public source admission/preflight**: R1 temporarily added a TCP-only operational transport gate there, and R2 removed that temporary restriction only after the complete protected firewall lifecycle became transport-aware. That reinforces that the live semantic concept is **OpenVPN connect preflight**, not `local admission`.
+
+**Recommendation:** do not force one semantic rename over the mixed file. During implementation, first re-run the caller scan against the exact `dev/v2.4.7` source. If the historical interactive surface is still uncalled, remove/archive it in a separately approved dead-code checkpoint or move it out of the production runtime. The live helpers can then form `ovpn-connect-preflight.sh`. If the private local bootstrap path is intentionally retained, give it a separate `ovpn-bootstrap-local-admission` identity instead of sharing the preflight namespace. No deletion or split is authorized by R1.
 
 ### 13.3 Surviving B4 maintenance wrappers need dead-code analysis
 
@@ -983,7 +1057,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3 roles are now semantically mapped; resolve remaining ambiguous candidates such as C2, C4 and C7.
+- A1/A2/A3, C2/C3 and C4 roles are now semantically mapped; resolve remaining ambiguous candidates such as C7.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
