@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Multi VPN Controller 2.4.x — init-independent, read-only GDBus primitive adapter.
-# OFFLINE MIGRATION WORK: not wired to the operational controller.
-# Dependency: gdbus (GLib/GIO), Bash. Does not require systemd or busctl.
-# Intentionally supports only simple, security-relevant typed properties/calls.
-# Nested GVariant maps/arrays MUST NOT be reduced to untyped strings; migrate
-# them separately before removing the old busctl based settings reader.
-# GDBus display format is not a stable machine protocol. Refuse unrecognised
-# spellings/escapes instead of guessing; test with a live read-only bus later.
+# Production runtime modules use this adapter for narrowly typed NetworkManager
+# and D-Bus properties/calls. Dependency: gdbus (GLib/GIO), Bash; no systemd or
+# busctl requirement. Nested GVariant maps/arrays are deliberately outside this
+# adapter rather than being reduced to untyped strings. GDBus display format is
+# not a stable machine protocol, so refuse unrecognised spellings/escapes instead
+# of guessing.
 
 mvc24g_safe_bus_name() {
     (( $# == 1 )) && [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)+$ || $1 =~ ^:[0-9]+\.[0-9]+$ ]]

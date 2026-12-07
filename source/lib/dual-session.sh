@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x - Phase A (development library)
-# This file does not run any NetworkManager or nftables commands.
-# Load with: source lib/dual-session.sh
+# Multi VPN Controller 2.4.x — CLI/session parsing and shared value validation.
+# Pure helpers only: this module does not run NetworkManager or nftables commands.
+# It supplies command/mode parsing plus UUID, IPv4, port and endpoint validators
+# reused by later production modules.
 # Sets MVC24_COMMAND / MVC24_MODE / MVC24_PRIMARY_PROFILE / MVC24_OVPN_PROFILE.
-# State helpers here are an evolving development schema, not a replacement
-# for the stable v2.3.0 state format. Do NOT point them at /run/vpnks/state.
 
 mvc24_error() { printf 'Multi VPN Controller: %s\n' "$*" >&2; return 1; }
 

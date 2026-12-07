@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Multi VPN Controller 2.4.x — direct glibc host DNS evidence.
-# OFFLINE / READ ONLY.  Not loaded by mvc.  This is a bounded OPTIONAL
-# observation; it does NOT authorise ovpn_active, reconnect, or disarm.
+# Loaded by the production runtime; the fixed-path capture primitive supplies
+# bounded DNS/NSS evidence to the protected OpenVPN transition observers. It
+# does NOT authorise activation, reconnect, traffic, cleanup or guard release.
 #
 # Supported contracts: strict hosts: files dns, or an exact Arch NSS rule
 # where nss-resolve is observed unavailable on both sides of the socket proof.
 # This alternative proves only a bounded observation, NOT permanent resolver
 # isolation. Reject active systemd-resolved, local DNS stubs, mDNS, IPv6
-# nameservers or unknown NSS modules. Browser DoH, process env,
-# and private application resolvers are OUTSIDE this glibc-only observation.
-# The caller must use /etc/resolv.conf and /etc/nsswitch.conf in any eventual
-# live integration; configurable paths below exist only for offline fixtures.
+# nameservers or unknown NSS modules. Browser DoH, process env, and private
+# application resolvers are OUTSIDE this glibc-only observation. Production
+# callers use /etc/resolv.conf and /etc/nsswitch.conf; configurable paths remain
+# available for bounded test fixtures and lower-level evidence composition.
 
 mvc24ag2d_parse_direct_resolv() {
     MVC24AG2D_SERVERS=()
@@ -201,8 +202,8 @@ mvc24ag2d_observe_host_dns_files_locked() {
     return 1
 }
 
-# Pinned real-host entry point for eventual read-only runtime observation;
-# still NOT called by mvc or any activation-authority callback.
+# Fixed-path composite observer retained without a current production caller.
+# Live transition logic consumes mvc24ag2d_capture_host_dns through C16/C18.
 mvc24ag2d_observe_host_dns_locked() {
     (( $# == 6 )) || return 1
     mvc24ag2d_observe_host_dns_files_locked "$@" /etc/resolv.conf /etc/nsswitch.conf

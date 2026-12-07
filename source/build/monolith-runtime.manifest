@@ -2,13 +2,13 @@
 # Authoritative ordered input contract for the deterministic release builder.
 # Format: KIND|ORDER_OR_NAME|SHA256|PATH|DETAIL
 # MODULE order is security/runtime significant; later Bash definitions intentionally override earlier ones.
-MODULE|001|3eb3a854dc6fc0cc61b901dbbebeb1afea3f885acc25a5a1bf3f20960eace07a|source/lib/dual-session.sh|ordered-runtime-module
+MODULE|001|295c9f12c60ccb683b23cb13fc8ea64ada9da76af2a7dba91092d022cac6df7e|source/lib/dual-session.sh|ordered-runtime-module
 MODULE|002|34d2c6a948bfc0d6503086b345597fa6ff8ebf89b21ed25089de79ec0ad72225|source/lib/wireguard-peers.sh|ordered-runtime-module
-MODULE|003|d84dc04bcc66531b3e444a03f307a858719007757bd7d7d0721493c0f3ce3fbc|source/lib/combined-routing-guard.sh|ordered-runtime-module
-MODULE|004|7d3c65f9d31b3fa966920004dda1651ac07e845add891852e807bf2a318d02fc|source/lib/combined-dbus-gdbus-portable.sh|ordered-runtime-module
+MODULE|003|6ad3e8223211cd586b2cbde630bbccc36e69f709a969a5a80474de7b7e463709|source/lib/combined-routing-guard.sh|ordered-runtime-module
+MODULE|004|26e2993d00688970f2e303efdb5c82a0a0dbf0097ba23d6311436be672e70cc5|source/lib/combined-dbus-gdbus-portable.sh|ordered-runtime-module
 MODULE|005|44c48a277975c7553ecc6ee81428c7e5eee5a4de7169c4962751bade08888a24|source/lib/combined-dbus-gdbus-settings.sh|ordered-runtime-module
-MODULE|006|28904ebf6c0e63d1ff9836df819719e94cb04080de2d1be1e52883b11ea0b686|source/lib/combined-protected-dns.sh|ordered-runtime-module
-MODULE|007|e9cfc8635c13393389da114ff0bc741d9cd9f2e4ae8c9329f3a285a3500f47c0|source/lib/combined-activation-v2-openvpn-host-dns-evidence.sh|ordered-runtime-module
+MODULE|006|46b9a482a1da28d880d75d107007cb6013b566befdb3cf667ea21afd97242711|source/lib/combined-protected-dns.sh|ordered-runtime-module
+MODULE|007|5403758c06669fc6245826eefb2e6b16d0c659b8b9564aecd33a5f7e3f18f74e|source/lib/combined-activation-v2-openvpn-host-dns-evidence.sh|ordered-runtime-module
 MODULE|008|39920b7c9cc269f4458f980faabb35be28c716a1ce4342d19796294872897fa4|source/lib/combined-operational-nm-owner-identity.sh|ordered-runtime-module
 MODULE|009|b0eaccfd0a02c2b335ea0001b01fa318f77df939ce170f03d6739e5592c81426|source/lib/combined-operational-ovpn-remote-candidate-plan.sh|ordered-runtime-module
 MODULE|010|d6d59fed6ad20a464a1cc2319f6376beed5ebf006a7d7ecc37cce2d31c462c3a|source/lib/combined-operational-ovpn-derivative-preview.sh|ordered-runtime-module
@@ -38,7 +38,7 @@ MODULE|033|6e187727769d6b2415e7b90529bb656276e93ee4068708a6a1333b97a7f313a2|sour
 MODULE|034|e1aae2d0ba8f383a105d7cdda3e2c5ced5a68d526650bf820735419e288ae08d|source/lib/combined-operational-c23t-session-finalize.sh|ordered-runtime-module
 MODULE|035|c06ce58f90e69fcde7cba938a10c71a85eb7f771b811a7965eed1865f812b7df|source/lib/combined-operational-c4-local-admission.sh|ordered-runtime-module
 MODULE|036|655d77a0381148e4a8a9f3c8b23fa2b7156ea66b5ce707a54846d25c6a3dec79|source/lib/combined-preflight.sh|ordered-runtime-module
-MODULE|037|41766970792b70d3402d5918a23df9d00cc9378f7fb59b3d90534112b0ffd48e|source/lib/combined-networkmanager-backend.sh|ordered-runtime-module
+MODULE|037|b10fad37b3c5d8b158600a942f99d17b42fb0c223030a48af8ed34158397a0d6|source/lib/combined-networkmanager-backend.sh|ordered-runtime-module
 MODULE|038|56ef654e061368fa16bd2ec69153ffb6710ef447fe3a1ede3231ae8b2e5d2ee4|source/lib/combined-operational-openvpn-composition.sh|ordered-runtime-module
 MODULE|039|0820fa096203aff0b01f3dd12a282048dc3509dcd5290f132f5dafa6b637ce18|source/lib/combined-operational-d2-wireguard-semantic-readonly.sh|ordered-runtime-module
 MODULE|040|a4397d884140ccdd56de9c6accf9d2a315cef1ec2582c64b414689b56ce9d1df|source/lib/combined-operational-d3-wireguard-parallel-plan.sh|ordered-runtime-module

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x - Phase B (OFFLINE DEVELOPMENT LIBRARY).
-# Source into tests or a future integration; no commands here change networking.
+# Multi VPN Controller 2.4.x — shared route/nft guard planning and verification.
+# Provides pure render/argv constructors plus read-only exact-state verifiers;
+# this module does not itself apply nftables batches or mutate kernel routes.
 # IPv4 transport only. No eval, no arbitrary nftables input interpolation.
-# Requires the companion Phase A library dual-session.sh to be sourced.
+# Requires shared validators from dual-session.sh.
 
 mvc24b_error() { printf 'MVC combined-guard: %s\n' "$*" >&2; return 1; }
 
@@ -17,9 +18,9 @@ mvc24b_valid_ifname() {
        "$1" != vpnks-wg && "$1" != tun-vpnks ]]
 }
 
-# Use one preselected underlying physical uplink in Phase B. Phase C must
-# discover the actual uplink using NetworkManager/iproute2 BEFORE OpenVPN
-# activation and revalidate it after changes. Never guess an interface.
+# Use one preselected underlying physical uplink. The operational caller must
+# discover it using NetworkManager/iproute2 BEFORE OpenVPN activation and
+# revalidate it after relevant network changes. Never guess an interface.
 # Arguments: PHYSICAL_IFACE OVPN_PROTO OVPN_IPV4:PORT WG_IPV4:PORT...
 # Prepares ONLY the OpenVPN transport. Crucially, WireGuard DNS lookups are
 # not required until OpenVPN has connected behind the first kill-switch stage.
@@ -78,11 +79,10 @@ mvc24b_require_prepared() {
         (( ${#MVC24B_WG_PAIRS[@]} >= 1 && ${#MVC24B_WG_PAIRS[@]} <= 64 ))
 }
 
-# Proposed v2.4 guard includes the v2.3 legacy sets (for standalone VPNs)
-# but combined mode keeps those legacy sets EMPTY. This prevents unbound
-# IPv4 endpoint exceptions from circumventing physical-interface matching.
-# The active guard is rendered from the validated runtime policy in this module.
-# TRANSACTION OUTPUT ONLY. Do not run on a live firewall in Phase B.
+# Legacy/reference set-based guard renderer retained for policy construction and
+# exact verification. Combined mode keeps the unbound endpoint sets empty so an
+# endpoint exception cannot bypass physical-interface matching. This function
+# emits transaction text only; it does not apply anything to the live firewall.
 mvc24b_render_openvpn_stage() {
     mvc24b_require_openvpn_prepared || return 1
     local ovpn_set=direct_ovpn_udp
@@ -121,9 +121,9 @@ mvc24b_render_add_wireguard_stage() {
 
 # For an IPv4 /32 route, retain the gateway and preferred source learned
 # from the physical route before connecting OpenVPN. '-' denotes on-link.
-# Phase C should create routes with "ip -4 route add", never "replace", and
-# refuse to overwrite pre-existing host routes. The following function merely
-# returns a safe argv array. No shell expansion/eval is needed.
+# Operational callers create owned routes with "ip -4 route add", never
+# "replace", and refuse to overwrite pre-existing host routes. This function
+# merely returns a safe argv array; no shell expansion/eval is needed.
 # Arguments: ENDPOINT_IP PHYSICAL_IFACE GATEWAY_OR_- SOURCE_IP
 mvc24b_route_add_argv() {
     local dest=${1:-} iface=${2:-} via=${3:-} source=${4:-}
@@ -219,9 +219,9 @@ mvc24b_route_get_matches() {
 }
 
 # Validation of user-provided AllowedIPs tokens before integration:
-# only reject IPv4/IPv6 default routes here. Phase C must additionally check
-# that WireGuard peer routes cannot steal either VPN transport endpoint or
-# the chosen OpenVPN default route (including overlapping /1 routes).
+# only reject IPv4/IPv6 default routes here. Higher-level admission must also
+# prove that WireGuard peer routes cannot steal either VPN transport endpoint
+# or the chosen OpenVPN default route (including overlapping /1 routes).
 mvc24b_reject_default_allowedips() {
     local token
     for token in "$@"; do
@@ -230,8 +230,8 @@ mvc24b_reject_default_allowedips() {
 }
 
 # INTEGRITY VERIFIER (read-only). Queries nftables output; it never changes
-# the live rules. During Phase B, tests substitute a fixture `nft` executable.
-# Exact checks must pass before Phase C permits a live state transition.
+# the live rules. Tests may substitute a fixture `nft` executable. Operational
+# callers require exact checks before accepting the observed guard state.
 mvc24b_nft_chain_body() {
     local name=$1
     nft -n -s -y list chain inet "${MVC24B_TABLE:-vpn_guard}" "$name" | awk -v name="$name" '

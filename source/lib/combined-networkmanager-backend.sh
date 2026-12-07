@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x Phase C - NetworkManager profile backend.
-# DEVELOPMENT COMPONENT ONLY: Never load/install on production networking.
-# Source after dual-session.sh and combined-preflight.sh.
-# The caller is responsible for root privileges, exclusive flock, phase-order
-# verification, guarded DNS resolution, and failure-safe recovery.
-# This module NEVER unhooks nftables or changes IP routes.
+# Multi VPN Controller 2.4.x — NetworkManager profile/backend primitives.
+# Loaded by the production runtime after dual-session.sh and combined-preflight.sh.
+# Callers own root/admission authority, exclusive locking, lifecycle ordering,
+# guarded endpoint resolution and failure-safe recovery. This module validates
+# and materialises constrained NetworkManager profile data but never unhooks
+# nftables or changes kernel IP routes.
 
 mvc24n_error() { printf 'MVC NetworkManager backend: %s\n' "$*" >&2; return 1; }
 
