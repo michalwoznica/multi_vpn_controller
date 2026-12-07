@@ -122,7 +122,7 @@ bind guard/profile/endpoint identity
 transition bootstrap guard to pinned OVPN transport endpoint
         |
         v
-credential metadata + temporary-clone custody checks
+credential-policy metadata + temporary-profile persistence checks
         |
         v
 publish activation intent
@@ -323,11 +323,11 @@ This table includes both current runtime stages and historical stages that still
 | C5 | Perform the guarded NetworkManager activation mutation for the prepared temporary OVPN profile, re-attesting bootstrap-guard/profile/route/NM-owner evidence before mutation and verifying NM reports exactly that VPN active afterward | Invoked inside C7 only after the durable activation-attempt record exists; grants no traffic, cleanup or recovery authority | `combined-operational-c5-openvpn-activation.sh` | `ovpn_nm_activation` |
 | C6 | Read-only observation of the activated OVPN shape: stable NM active-VPN/IP4Config/default ownership plus stable kernel routing that keeps the pinned endpoint on the physical underlay while ordinary IPv4 selects one tun/source | Immediately after C5 inside C7; the same observation primitives are reused during fresh-process activation reattachment/reconciliation | `combined-operational-c6-active-tunnel-observation.sh` | `ovpn_active_tunnel_observation` |
 | C7 | Own the durable OVPN activation transaction: authenticate bootstrap/prepared identity, publish the same-boot activation-attempt record before C5 can mutate NM, invoke C5 then C6, and support read-only fresh-process reattachment from the persisted attempt evidence | Activation ownership boundary; its record later authenticates C7-and-later incomplete-OpenVPN cleanup/reconciliation | `combined-operational-c7-sameboot-activation-reconciliation.sh` | `ovpn_activation_transaction` |
-| C8 | Read-only check of NM credential-custody metadata | Before C7 activation | `combined-operational-c8-credential-custody-preflight.sh` | `ovpn_credential_custody_preflight` |
-| C9 | Orchestrate C3 -> C8 -> C14 -> C7 under the held guard lock | Higher-level OVPN activation sequence | `combined-operational-c9-held-activation-sequence.sh` | `ovpn_activation_sequence` |
+| C8 | Read-only pre-activation verification of source/clone authentication and secret-policy metadata: require NM-owned primary-password flags, constrain optional secondary-secret flags, prove source/clone metadata continuity, and revalidate prepared-profile fingerprints/NM owner/guard state without accessing secrets | After C3 bootstrap and before C14/C7; intentionally builds on C5 prepared-profile witnesses but adds credential-policy continuity rather than activation authority | `combined-operational-c8-credential-custody-preflight.sh` | `ovpn_credential_metadata_preflight` |
+| C9 | Orchestrate one uninterrupted guarded start sequence: C3 bootstrap -> C8 credential-metadata verification -> C14 profile-persistence witness -> C7 durable activation transaction, keeping the original B2/C3 lock and guard evidence live throughout | Composition boundary from cold OVPN bootstrap through active NM/tunnel observation while the restrictive C1 endpoint-only guard still remains in force | `combined-operational-c9-held-activation-sequence.sh` | `ovpn_guarded_activation_sequence` |
 | C11 | Construct/verify the candidate OUTPUT policy that permits tunnel egress | After active OVPN observation, before nft commit | `combined-operational-c11-tunnel-egress-candidate.sh` | `ovpn_output_policy_plan` |
 | C13 | Journal and atomically commit the C11 OUTPUT transition | Protected OVPN transition | `combined-operational-c13-journalled-output-commit.sh` | `ovpn_output_policy_commit` |
-| C14 | Verify NM reports saved source + unsaved temporary derivative custody | Between C8 and C7 | `combined-operational-c14-nm-native-custody.sh` | `ovpn_temporary_clone_custody` |
+| C14 | Read-only NetworkManager persistence/custody witness: prove the saved source has `Settings.Connection.Flags == 0` while the prepared derivative is UNSAVED, not NM-generated, and uses only the permitted UNSAVED/VOLATILE flag bits | After C8 and before C7; orthogonal to credential metadata because it verifies saved-vs-temporary profile persistence state, not password policy or availability | `combined-operational-c14-nm-native-custody.sh` | `ovpn_profile_persistence_witness` |
 | C15 | Read-only reattachment/reconciliation for an interrupted C13 output transition | Recovery/reconciliation | `combined-operational-c15-output-reattachment.sh` | `ovpn_output_transition_reconciliation` |
 | C16 | Observe protected DNS readiness after the protected OUTPUT transition | After C13 | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn_protected_dns_observation` |
 | C17 | Orchestrate C9 -> C13(C18) -> C16 | Top-level protected OpenVPN start vertical | `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn_protected_start` |
@@ -692,6 +692,112 @@ This resolves the earlier R1 ambiguity: the preferred module-level name is **`ov
 
 The production headers of all three modules are materially stale. They still describe C5 as offline-only, C6 as unused by host/public code, and C7 as unreachable from production. The live composition intentionally overrides the C5/C7 admission hooks, C9 invokes the C7 transaction, and later public incomplete-start reconciliation authenticates C7 evidence. A future comments-only cleanup should correct those reachability claims while retaining each module's intentionally narrow authority boundary.
 
+
+### 6.7 C8/C14/C9 clarification — credential metadata, profile persistence, and guarded activation sequence
+
+C8 and C14 sit next to each other in C9, but they prove **different properties**. They should not be collapsed into one generic “custody” stage.
+
+```text
+C9 guarded OVPN activation sequence
+ |
+ +-- C3: establish authenticated bootstrap/profile/endpoint state under C1
+ |
+ +-- C8: credential-policy metadata preflight
+ |       +-- re-read source + prepared clone through typed GetSettings
+ |       +-- require stable source/clone snapshots and A3 fingerprints
+ |       +-- require supported password/password-tls authentication metadata
+ |       +-- require NetworkManager-owned primary password policy
+ |       +-- constrain optional cert/proxy/challenge-response flags
+ |       `-- require source/clone secret-policy metadata continuity
+ |
+ +-- C14: NetworkManager profile-persistence witness
+ |       +-- re-read Settings.Connection Flags twice
+ |       +-- saved source must have Flags == 0
+ |       +-- derivative must carry UNSAVED
+ |       +-- derivative must not be NM_GENERATED
+ |       `-- only permitted UNSAVED/VOLATILE flag bits may remain
+ |
+ `-- C7: publish durable activation intent -> C5 activate -> C6 observe
+```
+
+#### C8: credential metadata preflight, not credential delivery proof
+
+C8 is narrower and more precise than the historical “credential custody” label suggests. It never retrieves credentials. It uses typed `GetSettings` snapshots, which exclude secret values, and evaluates the **metadata describing how NetworkManager is expected to obtain/store authentication material**.
+
+Its positive result means:
+
+- source and prepared clone still match their authenticated A3 fingerprints;
+- both use a supported password-based OpenVPN authentication type;
+- the primary password metadata says NetworkManager owns the credential (`password-flags == 0`);
+- optional certificate/proxy/challenge-response flags stay inside the explicitly accepted policy;
+- source and clone expose the same authentication/secret-policy flags;
+- NM owner, B2 lock, C1 guard, C3 records and prepared-profile evidence remain stable around the observations.
+
+It explicitly does **not** prove that a password is actually available, that the OpenVPN plugin will receive it, that authentication will succeed, or that an unrelated secret agent cannot prompt.
+
+C8 intentionally overlaps with `mvc24gc5_prepared_profile_witness` on identity/fingerprint revalidation. That is defence in depth around a sensitive activation boundary, not duplicate subsystem ownership: C5's witness proves the prepared profile still has the expected identity/settings, while C8 adds the source/clone **credential-policy continuity** check.
+
+Provisional naming direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc8_reset` | Reset process-local credential-metadata preflight evidence | `ovpn_credential_metadata_reset` |
+| `mvc24gc8_metadata_policy` | Validate supported OpenVPN authentication type and non-secret NM secret-policy flags | `ovpn_credential_metadata_policy_valid` |
+| `mvc24gc8_same_flags` | Require source and clone to expose the same relevant authentication/secret-policy metadata | `ovpn_credential_metadata_matches` |
+| `mvc24gc8_preflight_locked` | Perform the full read-only credential-metadata preflight under the held bootstrap transaction | `ovpn_credential_metadata_preflight_locked` |
+
+The preferred module concept is therefore **`ovpn_credential_metadata_preflight`**, avoiding the implication that C8 proves actual credential custody or delivery.
+
+#### C14: saved-versus-temporary profile persistence witness
+
+C14 is orthogonal to C8. It queries NetworkManager's typed `Settings.Connection.Flags`, not the OpenVPN password-policy metadata. Its job is to prove the **persistence status of the two NetworkManager profiles**:
+
+- the original source remains a normal saved profile (`Flags == 0`);
+- the derivative is reported UNSAVED;
+- the derivative is not NetworkManager-generated;
+- no unexpected connection-flag bits are present;
+- repeated source/clone observations are stable and refer to distinct NM settings objects.
+
+The source comment correctly notes an important limitation: the UNSAVED bit alone does not prove there is no backing file, so C14 relies on the independently authenticated A1 `nmcli connection clone --temporary` creation contract. C14 also says nothing about whether a password is available or whether prompting is possible.
+
+Provisional naming direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc14_reset` | Reset process-local profile-persistence witness state | `ovpn_profile_persistence_reset` |
+| `mvc24gc14_connection_flags` | Read one NM settings object's typed connection-persistence flags | `nm_connection_persistence_flags` |
+| `mvc24gc14_witness_locked` | Prove saved source + unsaved temporary derivative persistence state under the held transaction | `ovpn_profile_persistence_witness_locked` |
+
+The preferred module concept is **`ovpn_profile_persistence_witness`**. This is more precise than `temporary_clone_custody` and keeps the term “credential” out of a check that never evaluates credential policy.
+
+#### C9: guarded bootstrap-to-activation composition
+
+C9 is not another activation transaction competing with C7. **C7 remains the durable activation transaction owner.** C9 is the broader orchestration layer that starts from an unmodified/cold guarded OVPN state, invokes C3, performs the C8 and C14 pre-activation witnesses, and then invokes C7 while preserving one uninterrupted root transaction context.
+
+Its endpoint is deliberately narrower than “protected OpenVPN”: success means NetworkManager and the IPv4 tunnel shape have been observed active while the C1 endpoint-only guard is still in force. C13/C16/C17 later transition that active tunnel into the protected application-traffic state.
+
+The current `held-activation-sequence` name captures part of this but hides the bootstrap and guard boundary. The preferred semantic concept is **`ovpn_guarded_activation_sequence`**:
+
+```text
+cold guarded start
+   -> C3 bootstrap transaction
+   -> C8 credential metadata
+   -> C14 profile persistence
+   -> C7 activation transaction
+   -> active OVPN observed behind C1 endpoint-only guard
+```
+
+Provisional naming direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc9_reset` | Reset process-local guarded-activation sequence state | `ovpn_guarded_activation_reset` |
+| `mvc24gc9_admission_witness` | Higher-level composition callback admitting this sequence | `ovpn_guarded_activation_admission_witness` |
+| `mvc24gc9_execute_once` | Run C3 -> C8 -> C14 -> C7 once under the held guard transaction | `ovpn_guarded_activation_once` |
+| `mvc24gc9_authorize_*` | Historical/default deny declarations around broader authority | Do not rename mechanically; retain only where they still document a real denied capability |
+
+The production headers of C8, C14 and C9 also retain obsolete reachability language. C8 says not to source it from public/real-host entry points, C14 presents itself only as a private witness, and C9 says it is not imported by a host/public entry point. In the released composition C17 calls C9, C9 directly calls C8/C14/C7, the OpenVPN composition intentionally overrides C9/C7/C5 admission hooks, and the public connect layer enables that composition for an explicit authenticated connect. A future comments-only pass should describe those current call relationships while preserving the modules' valid no-secret/no-prompt/no-traffic authority limitations.
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -795,13 +901,13 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gc2` | 11 | Read-only guard/profile/endpoint/route witnesses | Split by witnessed invariant: `host_guard_*`, `ovpn_prepared_profile_*`, `ovpn_endpoint_route_*` |
 | `mvc24gc6` | 11 | Read-only active OVPN NM/tunnel/route observation | `ovpn_active_tunnel_*` / route-specific names |
 | `mvc24n` | 11 | NetworkManager backend | `nm_*` |
-| `mvc24gc14` | 10 | Temporary clone custody witness | `ovpn_clone_custody_*` |
+| `mvc24gc14` | 10 | Saved-source / temporary-derivative NM persistence witness | `ovpn_profile_persistence_*` |
 | `mvc24gc16` | 10 | Protected DNS observation | `ovpn_protected_dns_*` |
 | `mvc24gc17` | 10 | Protected OVPN start orchestration | `ovpn_protected_start_*` |
-| `mvc24gc8` | 10 | Credential custody metadata preflight | `ovpn_credential_custody_*` |
+| `mvc24gc8` | 10 | OVPN authentication / secret-policy metadata preflight | `ovpn_credential_metadata_*` |
 | `mvc24` | 9 | Generic CLI/profile helpers | Name by parser/value responsibility |
 | `mvc24c` | 9 | Read-only preflight/routing semantics | Name by concrete preflight responsibility |
-| `mvc24gc9` | 9 | Held activation sequence | `ovpn_activation_sequence_*` |
+| `mvc24gc9` | 9 | Guarded C3 -> credential/persistence checks -> C7 activation composition | `ovpn_guarded_activation_*` |
 | `mvc24ag2d` | 8 | Host DNS evidence | `host_dns_*` |
 | `mvc24d` | 8 | Protected DNS/resolution helpers | `dns_*` / endpoint-resolution-specific names |
 | `mvc24e` | 8 | Public dispatcher | `dispatch_*` / command-specific names |
@@ -870,9 +976,9 @@ This table records **manifest definition order**, not runtime execution order.
 | 021 | `combined-operational-c5-openvpn-activation.sh` | Guarded NetworkManager activation primitive plus immediate exact-NM active witness for the prepared OVPN clone | **Stage-coded filename; `openvpn-activation` is broadly right but does not reveal that C7 owns the transaction** |
 | 022 | `combined-operational-c6-active-tunnel-observation.sh` | Read-only stable NM active-VPN/IP4Config/default and kernel tun/underlay route observation | **Stage-coded filename; semantic tail is already accurate once the C6 code is removed** |
 | 023 | `combined-operational-c7-sameboot-activation-reconciliation.sh` | Durable activation-attempt journal, C5+C6 orchestration and fresh-process read-only reattachment | **Stage-coded filename; `sameboot-reconciliation` understates its primary transaction/ownership role** |
-| 024 | `combined-operational-c8-credential-custody-preflight.sh` | Read-only OVPN credential-custody metadata policy | **Stage-coded filename; semantic tail is useful** |
-| 025 | `combined-operational-c14-nm-native-custody.sh` | Witness NM source/temporary derivative custody | **Stage-coded filename; rename required** |
-| 026 | `combined-operational-c9-held-activation-sequence.sh` | Compose preparation/custody/activation under held guard | **Stage-coded and vague filename; rename required** |
+| 024 | `combined-operational-c8-credential-custody-preflight.sh` | Read-only source/clone authentication and secret-policy metadata continuity preflight | **Stage-coded filename; `credential-custody` overstates what metadata can prove** |
+| 025 | `combined-operational-c14-nm-native-custody.sh` | Witness saved-source versus UNSAVED/non-generated temporary-derivative NM persistence state | **Stage-coded filename; `custody` is vague compared with the actual Settings.Connection.Flags proof** |
+| 026 | `combined-operational-c9-held-activation-sequence.sh` | Compose C3 bootstrap, C8 credential metadata, C14 profile persistence and C7 activation under one held guard transaction | **Stage-coded filename; `held-activation-sequence` hides the bootstrap-to-C1-guard composition boundary** |
 | 027 | `combined-operational-c11-tunnel-egress-candidate.sh` | Construct/verify candidate protected OVPN OUTPUT policy | **Stage-coded filename; rename required** |
 | 028 | `combined-operational-c16-protected-dns-acceptance.sh` | Read-only post-transition protected DNS observation | **Stage-coded filename; “acceptance” overstates responsibility; rename required** |
 | 029 | `combined-operational-c18-precommit-dns-gate.sh` | DNS/NM/route evidence immediately before nft commit | **Stage-coded filename; rename required** |
@@ -910,11 +1016,11 @@ These are discussion candidates only.
 | `combined-operational-c5-openvpn-activation.sh` | `ovpn-nm-activation.sh` |
 | `combined-operational-c6-active-tunnel-observation.sh` | `ovpn-active-tunnel-observation.sh` |
 | `combined-operational-c7-sameboot-activation-reconciliation.sh` | `ovpn-activation-transaction.sh` |
-| `combined-operational-c8-credential-custody-preflight.sh` | `ovpn-credential-custody-preflight.sh` |
-| `combined-operational-c9-held-activation-sequence.sh` | `ovpn-activation-sequence.sh` |
+| `combined-operational-c8-credential-custody-preflight.sh` | `ovpn-credential-metadata-preflight.sh` |
+| `combined-operational-c9-held-activation-sequence.sh` | `ovpn-guarded-activation-sequence.sh` |
 | `combined-operational-c11-tunnel-egress-candidate.sh` | `ovpn-output-policy-plan.sh` |
 | `combined-operational-c13-journalled-output-commit.sh` | `ovpn-output-policy-commit.sh` |
-| `combined-operational-c14-nm-native-custody.sh` | `ovpn-temporary-clone-custody.sh` |
+| `combined-operational-c14-nm-native-custody.sh` | `ovpn-profile-persistence-witness.sh` |
 | `combined-operational-c15-output-reattachment.sh` | `ovpn-output-transition-reconcile.sh` |
 | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn-protected-dns-observation.sh` |
 | `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn-protected-start.sh` |
@@ -949,6 +1055,9 @@ Examples:
 | `combined-operational-c5-openvpn-activation.sh` | `PRIVATE, OFFLINE-ONLY`; `No public driver imports this file`; admission described as permanently denied | Describe the guarded NM activation primitive used by the production activation transaction; keep its explicit limits (NM-active is not traffic/DNS/peer proof) |
 | `combined-operational-c6-active-tunnel-observation.sh` | `No host or public driver imports this file` | Describe the production read-only active-tunnel observation used by C7 and activation reattachment; retain the no-traffic/no-DNS/no-mutation boundary |
 | `combined-operational-c7-sameboot-activation-reconciliation.sh` | `PRIVATE and NON-ADMITTING`; `No production driver imports this file`; `attempt_once` described as unreachable | Describe the live activation transaction/ownership record, intentional admission override, C5+C6 orchestration and fresh-process read-only reattachment |
+| `combined-operational-c8-credential-custody-preflight.sh` | `PRIVATE NON-ADMITTING`; `Do not source it from public/real-host entry points` | Describe the live read-only credential-policy metadata check invoked by C9; retain the explicit no-secret/no-delivery/no-prompt-proof limitations |
+| `combined-operational-c14-nm-native-custody.sh` | Framed only as a private C14 witness | Describe the live saved-source/temporary-derivative NM persistence witness invoked by C9; retain its warning that UNSAVED alone is not proof of no backing file |
+| `combined-operational-c9-held-activation-sequence.sh` | `PRIVATE, NON-ADMITTING`; `NOT imported by a host or public entry point` | Describe the live guarded bootstrap-to-activation composition used beneath C17/public connect and the intentional admission override chain |
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
@@ -1164,7 +1273,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3, C2/C3, C4 and C5/C6/C7 roles are now semantically mapped; continue with the remaining activation-policy/orchestration family (C8/C14/C9) and later protected-output stages.
+- A1/A2/A3, C2/C3, C4, C5/C6/C7 and C8/C14/C9 roles are now semantically mapped; continue with the protected-output transition family and later shutdown/finalization stages.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -1222,7 +1331,7 @@ The primary readability problem is systemic but tractable:
 - several current filenames already contain useful semantic tails, so the refactor does not require reinventing every concept;
 - persistent records and recovery schemas must be kept separate from ordinary source-symbol cleanup;
 - the existing deterministic build and structural-equivalence machinery gives unusually strong support for small mechanical refactors;
-- B3 is now understood as a retired historical owned-release stage; surviving B4 maintenance wrappers and a few other mixed-responsibility families still need caller/dead-code analysis before naming decisions.
+- B3 is now understood as a retired historical owned-release stage; C8/C14 are distinguished as credential-metadata versus profile-persistence witnesses, C9 is the guarded bootstrap-to-activation composition, and surviving B4 maintenance wrappers plus a few other mixed-responsibility families still need caller/dead-code analysis before naming decisions.
 
 The safest next step is **discussion of this inventory and the proposed semantic vocabulary**. No production rename should begin until the stage names and ambiguous subsystem boundaries are agreed.
 
