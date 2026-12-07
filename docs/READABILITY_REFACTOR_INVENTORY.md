@@ -328,9 +328,9 @@ This table includes both current runtime stages and historical stages that still
 | C11 | Construct and exactly validate the prospective protected OVPN OUTPUT policy: retain DHCP plus the authenticated pinned OVPN transport on the physical underlay, add only the authenticated tunnel/source egress allowance, and leave FORWARD/bridge/netdev/IPv6 policy unchanged | Inside C13 before any output-policy intent or nft commit; also reused by interrupted-transition reconciliation to regenerate the exact candidate digest | `combined-operational-c11-tunnel-egress-candidate.sh` | `ovpn_output_policy_plan` |
 | C13 | Own the durable protected-OUTPUT transition transaction: generate/check the C11 candidate, revalidate active NM/tunnel state, invoke C18 before intent, publish an immutable intent binding C1+C7+candidate+tunnel/NM identity, invoke C18 again after intent, perform the single atomic nft commit, verify exact poststate/foreign-policy preservation, and publish non-authoritative failure diagnostics | Transaction boundary from active OVPN behind C1 endpoint-only guard to the tunnel-output policy; its intent later authenticates C15/C16/C19 and public incomplete-start reconciliation | `combined-operational-c13-journalled-output-commit.sh` | `ovpn_output_transition_transaction` |
 | C14 | Read-only NetworkManager persistence/custody witness: prove the saved source has `Settings.Connection.Flags == 0` while the prepared derivative is UNSAVED, not NM-generated, and uses only the permitted UNSAVED/VOLATILE flag bits | After C8 and before C7; orthogonal to credential metadata because it verifies saved-vs-temporary profile persistence state, not password policy or availability | `combined-operational-c14-nm-native-custody.sh` | `ovpn_profile_persistence_witness` |
-| C15 | Read-only reattachment/reconciliation for an interrupted C13 output transition | Recovery/reconciliation | `combined-operational-c15-output-reattachment.sh` | `ovpn_output_transition_reconciliation` |
-| C16 | Observe protected DNS readiness after the protected OUTPUT transition | After C13 | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn_protected_dns_observation` |
-| C17 | Orchestrate C9 -> C13(C18) -> C16 | Top-level protected OpenVPN start vertical | `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn_protected_start` |
+| C15 | Read-only authenticated state classifier/reattachment witness for an interrupted C13 transition: reload the bound C13 intent, regenerate and hash-check the exact C11 candidate, revalidate NM/profile/route/foreign-policy evidence, and classify exactly one observed firewall outcome as still-C1 or committed-C11 without mutating either state | Recovery and fresh-process reattachment after C13 intent exists; helper functions are also reused by public early reconciliation, disconnect and finalization to authenticate the same transition evidence | `combined-operational-c15-output-reattachment.sh` | `ovpn_output_transition_state_witness` |
+| C16 | Read-only protected-DNS observation after a proven C13 commit: bind fixed host resolver/NSS evidence to the authenticated tunnel source, verify two stable DNS captures around exact C11 nft poststate plus stable NM/route evidence, and grant no DNS-change or traffic authority. Its fixed-path DNS capture primitive is also reused by C18 before commit | Post-C13 observation inside C17 and during authenticated re-observation paths; complements C18 by checking DNS again after the OUTPUT transition rather than authorising it | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn_protected_dns_observation` |
+| C17 | One-shot protected-OVPN start orchestration: run C9 through active OVPN behind C1, run the durable C13 OUTPUT transition (with C18 precommit witnesses), then require C16 post-transition DNS observation while the same B2 lock/session context remains valid | Internal composition boundary used by the production OVPN composition start path. It publishes no independent durable ownership record; C3/C7/C13 remain the durable transaction anchors beneath it | `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn_protected_start_sequence` |
 | C18 | Read-only precommit stability witness for the C13 OUTPUT transition: capture stable NM active-connection, kernel route and host-DNS/NSS evidence while C1 still blocks ordinary OUTPUT, then after C13 seals intent require the same evidence plus guard/lock/intent continuity immediately before commit | Called only by C13, once before intent and once after intent; grants no mutation or traffic authority | `combined-operational-c18-precommit-dns-gate.sh` | `ovpn_output_precommit_witness` |
 | C19 | Hand OUTPUT back to the C1 endpoint-only guard, stop OVPN, verify post-state | Normal/reconciled OVPN shutdown | `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn_protected_stop` |
 | C23T | Release owned nft state, delete temporary clone, archive journals, close session; resume interrupted finalization | Final session convergence | `combined-operational-c23t-session-finalize.sh` | `session_finalization` |
@@ -899,6 +899,62 @@ The preferred semantic concept is **`ovpn_output_transition_transaction`**. At m
 
 The production headers remain materially stale. C11 still says it has no production entry point, C13 says it is not imported by a host/public entry point and describes `execute_once` as deliberately unreachable, while C18 is framed as a private DNS gate. In the released path C17 calls C13, the OpenVPN composition intentionally overrides C13 admission, C13 directly invokes C11 and both C18 passes, and later reconciliation consumes the C13 intent. A future comments-only cleanup should correct reachability and responsibility wording without weakening the valid fail-closed/no-retry/no-authority statements.
 
+
+### 6.9 C15/C16/C17 clarification — transition-state witness, post-commit DNS observation, and protected-start sequence
+
+These three stages sit around the point where an active OpenVPN tunnel becomes a fully observed protected OpenVPN state, but they have different authority and persistence characteristics.
+
+```text
+C17 protected OVPN start sequence
+ |
+ +-- C9: bootstrap + credential/persistence checks + durable C7 activation
+ |       result: OVPN active, still behind C1 endpoint-only OUTPUT guard
+ |
+ +-- C13: durable protected-OUTPUT transition transaction
+ |       +-- C11 prospective OUTPUT policy plan
+ |       `-- C18 precommit NM/route/DNS stability witness
+ |
+ `-- C16: post-commit protected-DNS observation
+         result: C11 policy + stable NM/route/DNS evidence
+```
+
+C17 is therefore the **one-shot orchestration layer** for protected OpenVPN start, but it is not another durable transaction owner. It has process-local attempt/stage state and an admission callback that is intentionally overridden by `combined-operational-openvpn-composition.sh`; the durable ownership records underneath it remain C3, C7 and C13. The production OpenVPN composition calls `mvc24gc17_execute_once` and treats its successful terminal state as `protected-openvpn-observed`.
+
+C15 is outside that normal start sequence. It exists for the ambiguous boundary after C13 intent has been published. It reloads the bounded tunnel/NM identity from the authenticated C13 record, regenerates the C11 candidate and verifies its digest, revalidates prepared-profile/NM/route evidence, takes stable nft snapshots, preserves foreign policy, and accepts **exactly one** of two owned firewall states:
+
+```text
+C13 intent present + exact C1 bootstrap policy
+or
+C13 intent present + exact C11 tunnel-output policy
+```
+
+It performs no nft write, retry, cleanup, disarm or traffic authorization. Calling it `reconciliation` is therefore potentially misleading if that word implies convergence/mutation. The stronger semantic concept is **`ovpn_output_transition_state_witness`** (with individual functions named as intent loaders, candidate-digest validators, or state classifiers). The fresh-process wrapper is a reattachment API around that classifier, not the module's only responsibility. The exact v2.4.6 caller scan also shows `mvc24gc15_load_bound_intent` and `mvc24gc15_candidate_digest_valid` reused by public early reconciliation, disconnect and finalization, confirming that C15 is part of the live ownership-verification architecture rather than a standalone historical diagnostic.
+
+C16 is a bounded **post-commit observation**, not an acceptance/authority stage. Its `dns_capture` primitive reads fixed `/etc/resolv.conf` and `/etc/nsswitch.conf` state and binds the captured DNS/NSS mode to the authenticated tunnel source. `observe_locked` then surrounds exact C11 nft poststate verification with two DNS captures and stable NM/route observations. C18 deliberately reuses the same fixed-path DNS-capture primitive before C13 commits, so the C16 module contains a reusable DNS evidence primitive plus the post-transition observer. The current `acceptance` filename overstates what it proves.
+
+Provisional function-level direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc15_load_bound_intent` | Recover bounded tunnel/NM identity from C13 intent and validate the complete authenticated record | `ovpn_output_transition_load_bound_intent` |
+| `mvc24gc15_candidate_digest_valid` | Regenerate the C11 batch and prove it matches the C13 candidate digest | `ovpn_output_transition_candidate_digest_valid` |
+| `mvc24gc15_reconcile_locked` | Under the held B2 lock, classify exactly one authenticated C1/C11 transition outcome | `ovpn_output_transition_state_classify_locked` |
+| `mvc24gc15_reconcile_readonly` | Fresh-process lock acquisition + read-only transition-state classification | `ovpn_output_transition_state_observe_readonly` |
+| `mvc24gc16_dns_capture` | Capture fixed-host DNS/NSS evidence bound to the authenticated OVPN tunnel source | `ovpn_dns_state_capture` |
+| `mvc24gc16_observe_locked` | Observe stable post-C13 protected DNS + NM/route/nft state | `ovpn_protected_dns_observe_locked` |
+| `mvc24gc17_admission_witness` | Composition-owned one-shot admission callback for the protected-start sequence | `ovpn_protected_start_admission_witness` |
+| `mvc24gc17_execute_once` | Compose C9 -> C13(C18) -> C16 once under the protected-start contract | `ovpn_protected_start_sequence_once` |
+
+Recommended module concepts:
+
+```text
+C15 -> ovpn-output-transition-state-witness.sh
+C16 -> ovpn-protected-dns-observation.sh
+C17 -> ovpn-protected-start-sequence.sh
+```
+
+The C17 admission callback is one of the 18 intentional Bash override chains, so any later C17 rename must update both the default-deny definition and the composition override in the same bounded checkpoint. C15 also consumes durable C13/C7/C1 record fields; its **source-level identifiers** can be renamed mechanically, but the serialized record schema remains outside ordinary readability scope as already noted in section 13.7.
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -997,14 +1053,14 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24ga` | 12 | NM-native temporary OVPN clone | `ovpn_temporary_clone_*` |
 | `mvc24g` | 11 | GDBus primitive adapter | `gdbus_*` |
 | `mvc24ga2` | 11 | Temporary OVPN clone hardening | `ovpn_clone_hardening_*` |
-| `mvc24gc15` | 11 | Interrupted output transition reattachment | `ovpn_output_reconcile_*` |
+| `mvc24gc15` | 11 | Read-only C13 transition intent/candidate validation and exact C1-vs-C11 poststate classification/reattachment | `ovpn_output_transition_*` / classifier-witness-specific names |
 | `mvc24gc18` | 11 | Precommit NM/route/DNS stability witness around C13 intent sealing | `ovpn_output_precommit_*` / witness-specific names |
 | `mvc24gc2` | 11 | Read-only guard/profile/endpoint/route witnesses | Split by witnessed invariant: `host_guard_*`, `ovpn_prepared_profile_*`, `ovpn_endpoint_route_*` |
 | `mvc24gc6` | 11 | Read-only active OVPN NM/tunnel/route observation | `ovpn_active_tunnel_*` / route-specific names |
 | `mvc24n` | 11 | NetworkManager backend | `nm_*` |
 | `mvc24gc14` | 10 | Saved-source / temporary-derivative NM persistence witness | `ovpn_profile_persistence_*` |
-| `mvc24gc16` | 10 | Protected DNS observation | `ovpn_protected_dns_*` |
-| `mvc24gc17` | 10 | Protected OVPN start orchestration | `ovpn_protected_start_*` |
+| `mvc24gc16` | 10 | Fixed-path OVPN DNS capture plus post-C13 protected-DNS observation | `ovpn_dns_*` / `ovpn_protected_dns_*` by responsibility |
+| `mvc24gc17` | 10 | One-shot C9 -> C13(C18) -> C16 protected-start orchestration; no independent durable journal | `ovpn_protected_start_sequence_*` / orchestration-specific names |
 | `mvc24gc8` | 10 | OVPN authentication / secret-policy metadata preflight | `ovpn_credential_metadata_*` |
 | `mvc24` | 9 | Generic CLI/profile helpers | Name by parser/value responsibility |
 | `mvc24c` | 9 | Read-only preflight/routing semantics | Name by concrete preflight responsibility |
@@ -1081,11 +1137,11 @@ This table records **manifest definition order**, not runtime execution order.
 | 025 | `combined-operational-c14-nm-native-custody.sh` | Witness saved-source versus UNSAVED/non-generated temporary-derivative NM persistence state | **Stage-coded filename; `custody` is vague compared with the actual Settings.Connection.Flags proof** |
 | 026 | `combined-operational-c9-held-activation-sequence.sh` | Compose C3 bootstrap, C8 credential metadata, C14 profile persistence and C7 activation under one held guard transaction | **Stage-coded filename; `held-activation-sequence` hides the bootstrap-to-C1-guard composition boundary** |
 | 027 | `combined-operational-c11-tunnel-egress-candidate.sh` | Construct and exactly verify the prospective protected OVPN OUTPUT policy without committing it | **Stage-coded filename; semantic responsibility is a policy plan/candidate, not a transaction** |
-| 028 | `combined-operational-c16-protected-dns-acceptance.sh` | Read-only post-transition protected DNS observation | **Stage-coded filename; “acceptance” overstates responsibility; rename required** |
+| 028 | `combined-operational-c16-protected-dns-acceptance.sh` | Fixed-path DNS capture plus read-only post-C13 protected-DNS/NM/route/nft stability observation | **Stage-coded filename; `acceptance` overstates a bounded observation and the reusable DNS-capture primitive also serves C18** |
 | 029 | `combined-operational-c18-precommit-dns-gate.sh` | Two-phase read-only NM/route/DNS stability witness before and after C13 intent sealing, immediately ahead of nft commit | **Stage-coded filename; `dns-gate` understates the NM/route/guard/intent stability contract** |
 | 030 | `combined-operational-c13-journalled-output-commit.sh` | Durable protected-OUTPUT transition transaction: candidate generation, intent publication, C18 precommit witnesses, single nft commit, exact poststate observation and failure diagnostics | **Stage-coded filename; `commit` understates its transaction/ownership and recovery-record role** |
-| 031 | `combined-operational-c15-output-reattachment.sh` | Read-only reconciliation of interrupted OUTPUT transition | **Stage-coded filename; rename required** |
-| 032 | `combined-operational-c17-held-openvpn-vertical.sh` | Top-level protected OVPN start orchestration | **Stage-coded and development-jargon filename; rename required** |
+| 031 | `combined-operational-c15-output-reattachment.sh` | Read-only C13 intent/candidate reattachment and exact C1-vs-C11 OUTPUT-transition state classification | **Stage-coded filename; `reattachment` is only part of the responsibility and `reconcile` can imply mutation that C15 deliberately does not perform** |
+| 032 | `combined-operational-c17-held-openvpn-vertical.sh` | One-shot C9 -> C13(C18) -> C16 protected-OVPN start sequence under one held B2 context | **Stage-coded and development-jargon filename; `vertical` hides that this is an orchestration layer rather than another durable transaction owner** |
 | 033 | `combined-operational-c19-protected-openvpn-stop.sh` | Protected OVPN firewall handback + NM stop | **Stage-coded filename; semantic tail is useful** |
 | 034 | `combined-operational-c23t-session-finalize.sh` | Final guard release, clone deletion, journal archival and recovery | **Historical checkpoint in filename; rename required** |
 | 035 | `combined-operational-c4-local-admission.sh` | Live public OVPN connect preflight plus retained interactive local bootstrap-admission/status surface | **Stage-coded filename and mixed responsibilities; caller classification now shows the live preflight should be separated semantically from the legacy private surface** |
@@ -1122,9 +1178,9 @@ These are discussion candidates only.
 | `combined-operational-c11-tunnel-egress-candidate.sh` | `ovpn-output-policy-plan.sh` |
 | `combined-operational-c13-journalled-output-commit.sh` | `ovpn-output-transition-transaction.sh` |
 | `combined-operational-c14-nm-native-custody.sh` | `ovpn-profile-persistence-witness.sh` |
-| `combined-operational-c15-output-reattachment.sh` | `ovpn-output-transition-reconcile.sh` |
+| `combined-operational-c15-output-reattachment.sh` | `ovpn-output-transition-state-witness.sh` |
 | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn-protected-dns-observation.sh` |
-| `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn-protected-start.sh` |
+| `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn-protected-start-sequence.sh` |
 | `combined-operational-c18-precommit-dns-gate.sh` | `ovpn-output-precommit-witness.sh` |
 | `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn-protected-stop.sh` |
 | `combined-operational-c23t-session-finalize.sh` | `session-finalization.sh` |
@@ -1162,6 +1218,9 @@ Examples:
 | `combined-operational-c11-tunnel-egress-candidate.sh` | Says it has `no host/production entry point` | Describe the live prospective protected-OUTPUT policy planner invoked inside C13; retain its explicit no-commit/no-traffic authority boundary |
 | `combined-operational-c18-precommit-dns-gate.sh` | Framed as a private DNS gate | Describe the live two-phase NM/route/DNS/guard/intent stability witness used immediately around C13 intent publication |
 | `combined-operational-c13-journalled-output-commit.sh` | `NOT imported by any host/public entrypoint`; `execute_once` described as deliberately `UNREACHABLE on physical hosts` | Describe the live durable OUTPUT-transition transaction invoked by C17 through the composition admission override; retain at-most-once, fail-closed and no-traffic-authority limits |
+| `combined-operational-c15-output-reattachment.sh` | `PRIVATE` and says no host/public tool sources it | Describe the live read-only C13 transition state witness/classifier whose intent/candidate helpers are consumed by public reconciliation, disconnect and finalization; retain its strict no-mutation/no-retry boundary |
+| `combined-operational-c16-protected-dns-acceptance.sh` | Says no real-host entry point imports it and frames the result as private acceptance evidence | Describe the live fixed-path DNS evidence primitive and post-C13 protected-DNS observer used by C18/C17/public re-observation; keep the bounded-observation/no-authority limits |
+| `combined-operational-c17-held-openvpn-vertical.sh` | `PRIVATE, DEFAULT-DENY`; `NOT imported by any production/public tool` | Describe the live protected-start sequence invoked by the OVPN composition layer, including its intentional admission override and its role as orchestration rather than a durable transaction owner |
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
@@ -1282,6 +1341,13 @@ C13 contains both ordinary Bash identifiers and a durable authenticated record c
 
 Do not rename those serialized values merely to remove `C13`/`C1`/`C7` vocabulary. Any such change is a schema migration requiring coordinated producer, consumer, recovery and interrupted-transition tests. The readability refactor should first improve source-level names around the unchanged record format.
 
+
+### 13.8 C15 is a classifier/witness even though public reconcilers consume it
+
+C15 is used by recovery and disconnect paths, but the module itself deliberately performs no convergence mutation. Its strongest operation is classification: authenticate the C13 intent and regenerated candidate, prove active NM/route/profile continuity, then distinguish exact C1 from exact C11 while preserving all ambiguity evidence.
+
+Future naming should therefore avoid verbs such as `repair`, `rollback`, `restore` or a bare `reconcile` for C15's core functions. Those verbs belong to the public layers that decide what mutation to perform **after** C15 has classified the state. This separation makes the ownership boundary clearer and prevents a read-only witness from sounding like a recovery executor.
+
 ## 14. What is deliberately deferred
 
 R1 proposes **no change** to the following:
@@ -1383,7 +1449,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3, C2/C3, C4, C5/C6/C7 and C8/C14/C9 roles are now semantically mapped; continue with the protected-output transition family and later shutdown/finalization stages.
+- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13 and C15/C16/C17 roles are now semantically mapped; continue with shutdown/finalization and WireGuard-stage boundaries.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -1441,7 +1507,7 @@ The primary readability problem is systemic but tractable:
 - several current filenames already contain useful semantic tails, so the refactor does not require reinventing every concept;
 - persistent records and recovery schemas must be kept separate from ordinary source-symbol cleanup;
 - the existing deterministic build and structural-equivalence machinery gives unusually strong support for small mechanical refactors;
-- B3 is now understood as a retired historical owned-release stage; C8/C14 are distinguished as credential-metadata versus profile-persistence witnesses, C9 is the guarded bootstrap-to-activation composition, and surviving B4 maintenance wrappers plus a few other mixed-responsibility families still need caller/dead-code analysis before naming decisions.
+- B3 is now understood as a retired historical owned-release stage; C8/C14 are distinguished as credential-metadata versus profile-persistence witnesses, C9 is the guarded bootstrap-to-activation composition, C15 is a read-only C13 transition-state classifier/witness, C16 is bounded post-commit DNS observation, C17 is protected-start orchestration rather than a durable record owner, and surviving B4 maintenance wrappers plus a few other mixed-responsibility families still need caller/dead-code analysis before naming decisions.
 
 The safest next step is **discussion of this inventory and the proposed semantic vocabulary**. No production rename should begin until the stage names and ambiguous subsystem boundaries are agreed.
 
