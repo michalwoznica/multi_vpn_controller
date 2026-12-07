@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Gate C6: PRIVATE READ-ONLY observation following successful C5 NM activation.
-# Requires the SAME held B2/C3 lock and C1 endpoint-restricted firewall.
-# A result is a bounded NM/IPv4 route observation ONLY: no OpenVPN peer/socket,
-# packet egress, DNS, FORWARD transition, credentials, teardown or authority.
-# No host or public driver imports this file. No NM, nft or route writes.
+# Read-only observation of the activated OpenVPN tunnel shape. Used by the durable
+# activation transaction after NetworkManager activation and during authenticated
+# same-boot reattachment. It requires the same held host-guard/bootstrap transaction
+# state and endpoint-pinned bootstrap firewall.
+#
+# A positive result is a bounded NetworkManager/IPv4 route observation ONLY: no
+# OpenVPN peer/socket authentication, packet egress, DNS, FORWARD transition,
+# credentials, teardown or lifecycle authority. No NM, nft or route writes.
 
 mvc24gc6_reset() {
     MVC24GC6_STAGE=unverified
@@ -18,18 +21,19 @@ mvc24gc6_authorize_cleanup() { return 1; }
 mvc24gc6_authorize_disarm() { return 1; }
 mvc24gc6_authorize_recovery() { return 1; }
 
-# Underlay and tunnel are distinct kernel interface roles. The B1 validator
-# intentionally excludes tun* and wg* from PHYSICAL underlay selection.
-# Using it to attest the VPN device prevents every legitimate tun* route
-# from ever passing C6. Only a literal, kernel-bounded tun* name is accepted
-# for the VPN role; do not weaken the B1 physical-underlay validator.
+# Underlay and tunnel are distinct kernel interface roles. The physical-underlay
+# validator intentionally excludes tun* and wg* from underlay selection. Using it
+# to attest the VPN device would reject every legitimate tun* route. Only a literal,
+# kernel-bounded tun* name is accepted for the VPN role; do not weaken the
+# physical-underlay validator.
 mvc24gc6_valid_tunnel_ifname() {
     (( $# == 1 )) || return 1
     [[ $1 =~ ^tun[a-zA-Z0-9_.-]*$ && ${#1} -le 15 ]]
 }
 
-# Strictly observe the known C5 ActiveConnection and its IPv4 default-route
-# ownership. This NM property does not establish the kernel route or tun peer.
+# Strictly observe the ActiveConnection created by the guarded activation primitive
+# and its IPv4 default-route ownership. This NM property does not establish the
+# kernel route or tun peer.
 mvc24gc6_nm_ipv4_snapshot() {
     (( $# == 2 )) || return 1
     local clone=$1 owner=$2 identity active settings config default

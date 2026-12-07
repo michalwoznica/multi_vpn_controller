@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Gate C7: PRIVATE and NON-ADMITTING same-boot OpenVPN activation intent and
-# observation-only reattachment. Source C3, C5 and C6 dependencies first.
-# No production driver imports this file. No secret retrieval, NM disconnect,
-# retry, firewall release, DNS edit or traffic authority exists here.
-# An attempted nmcli operation may have completed despite a lost reply.
+# Durable OpenVPN activation transaction and same-boot read-only reattachment.
+# Before NetworkManager activation it publishes immutable activation-attempt evidence,
+# then invokes the guarded activation primitive and active-tunnel observation. The
+# persisted attempt record supports fresh-process reattachment when an nmcli reply
+# may have been lost after the mutation completed.
+#
+# The local admission witness is intentionally deny-by-default; production
+# composition admits this transaction only from the authenticated parent activation
+# sequence while the host-guard transaction lock is held. No secret retrieval, NM
+# disconnect, retry, firewall release, DNS edit or traffic authority exists here.
 
 mvc24gc7_reset() {
     MVC24GC7_ATTEMPTED=no
@@ -37,8 +42,9 @@ mvc24gc7_nm_owner_valid() {
     (( $# == 1 )) && [[ $1 =~ ^:[0-9]+\.[0-9]+\|[0-9]+\|0$ ]]
 }
 
-# Parse a *fixed* root-owned record. The independent C3 journal and live
-# kernel/NM witnesses are always required as well; this record is NOT a grant.
+# Parse a *fixed* root-owned record. The independent bootstrap-transition journal
+# and live kernel/NetworkManager witnesses are always required as well; this record
+# is NOT a grant.
 # One immutable record only: an incomplete or duplicate directory is ambiguous.
 mvc24gc7_read_intent() {
     (( $# == 0 )) || return 1
@@ -86,8 +92,9 @@ mvc24gc7_read_intent() {
     MVC24GC7_NM_OWNER=${rows[10]#nm_owner=}
 }
 
-# Create the dedicated same-boot intent before invoking NM. Do not extend the
-# strictly ten-entry C3 firewall journal or overwrite an existing attempt.
+# Create the dedicated same-boot intent before invoking NetworkManager. Do not
+# extend the strictly ten-entry bootstrap-transition journal or overwrite an
+# existing attempt.
 # A crash during directory/file creation leaves an ambiguous, non-retriable
 # record. The directory MUST be on /run tmpfs and is never cleaned here.
 mvc24gc7_publish_intent() {
@@ -126,8 +133,9 @@ mvc24gc7_publish_intent() {
     mvc24gc7_read_intent
 }
 
-# A separate coordinator means C5 cannot begin before an attempt is recorded.
-# This function remains unreachable from all real-host and public entry points.
+# Publish durable activation intent before the activation primitive can mutate
+# NetworkManager. Production composition admits this coordinator only from the
+# authenticated parent activation sequence with the host-guard lock still held.
 mvc24gc7_attempt_once() {
     (( $# == 0 )) || return 1
     [[ ${MVC24GC7_ATTEMPTED:-no} == no ]] || return 1
@@ -140,7 +148,8 @@ mvc24gc7_attempt_once() {
        ${MVC24GC5_ATTEMPTED:-no} == no ]] || return 1
     # The inherited typed GetSettings reader also requires this legacy flag.
     # Set it only as a dynamically scoped local AFTER verifying the genuine
-    # C3 root-held flock; it cannot replace that independent lock witness.
+    # root-held bootstrap transaction flock; it cannot replace that independent
+    # lock witness.
     mvc24gb2_root_scope && mvc24gc3_transition_records_valid || return 1
     local MVC24S_LOCK_HELD=1
     mvc24op_session_nm_identity || return 1
@@ -153,8 +162,9 @@ mvc24gc7_attempt_once() {
     MVC24GC7_AUTHORITY=none
 }
 
-# Standalone fresh-process read-only reattachment. Even a positive result
-# merely observes active NM/tun routing behind the still restrictive C1 guard.
+# Fresh-process read-only reattachment. Even a positive result merely observes
+# active NetworkManager/tun routing behind the still restrictive endpoint-pinned
+# bootstrap guard.
 # Any bad journal, unknown NM state or missing/partial tunnel observation
 # returns DENY, leaving firewall/NM untouched and retaining all evidence.
 mvc24gc7_reconcile_readonly() {
@@ -171,7 +181,8 @@ mvc24gc7_reconcile_readonly() {
     MVC24GB2_FD=$fd
     if mvc24gc3_transition_records_valid && mvc24gc7_read_intent; then
         # Legacy read-only GDBus setting capture requires this flag. The
-        # independently held kernel-verified C3 flock remains mandatory.
+        # independently held kernel-verified bootstrap transaction flock remains
+        # mandatory.
         # Bash local dynamic scope restores the caller's value on return.
         local MVC24S_LOCK_HELD=1
         # The saved fingerprints are comparison claims, NOT credential data

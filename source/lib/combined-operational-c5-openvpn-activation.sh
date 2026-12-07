@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Gate C5: PRIVATE, OFFLINE-ONLY activation contract following a successful C3
-# B2 -> A3 -> C1 bootstrap in the SAME root process and while its original
-# B2 flock is still held. No public driver imports this file. Admission DENIES.
+# Guarded NetworkManager OpenVPN activation primitive. The durable activation
+# transaction invokes this only after the guarded bootstrap/profile preparation
+# state has been authenticated and while the original host-guard transaction
+# lock remains held. Its local admission witness is intentionally deny-by-default;
+# production composition replaces that witness only from the admitted parent
+# activation sequence.
 #
-# An nmcli success is NOT proof of usable VPN traffic, prompt-free custody,
-# correct tunnel DNS, socket provenance, full OUTPUT/FORWARD policy, or safe
-# teardown/recovery. No NM delete/down, nft disarm, fallback or retry on error.
+# A successful nmcli reply and exact active-connection witness are NOT proof of
+# usable VPN traffic, prompt-free credential delivery, correct tunnel DNS, socket
+# provenance, full OUTPUT/FORWARD policy, or safe teardown/recovery. This primitive
+# performs no NM delete/down, nft disarm, fallback or retry on error.
 
 mvc24gc5_reset() {
     MVC24GC5_ATTEMPTED=no
@@ -27,8 +31,8 @@ mvc24gc5_authorize_recovery() { return 1; }
 # absent, mixed or unknown flag values to a claimed reusable credential.
 # Challenge-response is a recognised *additional* NM/OpenVPN secret policy:
 # accept system-managed (0), not-required (4), absent, or the specific
-# dynamic challenge NOT_SAVED (2) policy already recognised by the earlier
-# Phase D credential gate. NOT_SAVED is NOT evidence of an available secret:
+# dynamic challenge NOT_SAVED (2) policy recognised by the credential-metadata
+# checks used before activation. NOT_SAVED is NOT evidence of an available secret:
 # a dynamic challenge requiring human input must prevent unattended operation.
 # Agent-owned (1), mixtures, unknown flags and all unsaved primary/proxy
 # credentials remain rejected. No secret or activation authority is granted.
@@ -57,7 +61,7 @@ mvc24gc5_nm_owned_credential_metadata() {
 }
 
 # Re-read BOTH original and temporary profiles and require the hashes saved
-# by the guarded A3 stage. None of their nonsecret metadata is logged.
+# by guarded profile preparation. None of their nonsecret metadata is logged.
 mvc24gc5_prepared_profile_witness() {
     (( $# == 0 )) || return 1
     declare -F mvc24op_settings_fingerprint >/dev/null &&
@@ -107,10 +111,11 @@ mvc24gc5_prepared_profile_witness() {
     (( good == 1 ))
 }
 
-# The C3 observer freezes pre-activation routes/links; after NM changes the
-# VPN routes it cannot be reused unchanged. Verify the still-held original
-# B2 lock, exact C1 records, two identical kernel firewall snapshots and
-# unchanged foreign nft ownership without assuming immutable NM routes.
+# The bootstrap observer freezes pre-activation routes/links; after NetworkManager
+# changes the VPN routes it cannot be reused unchanged. Verify the still-held
+# host-guard transaction lock, exact endpoint-guard transition records, two
+# identical kernel firewall snapshots and unchanged foreign nft ownership without
+# assuming immutable NetworkManager routes.
 mvc24gc5_guard_witness() {
     (( $# == 0 )) || return 1
     mvc24gc3_transition_records_valid || return 1
@@ -185,8 +190,8 @@ mvc24gc5_active_snapshot() {
         [[ $vpn == 'b true' || $vpn == 'b false' ]] || return 1
         [[ $vpn == 'b true' ]] || continue
         uuid=$(mvc24g_get_property org.freedesktop.NetworkManager "$path" org.freedesktop.NetworkManager.Connection.Active Uuid s) || return 1
-        # Any other simultaneous VPN is inconsistent with the C4 inactive-VPN
-        # admission and must not be silently ignored.
+        # Any other simultaneous VPN is inconsistent with the connect preflight's
+        # inactive-VPN admission and must not be silently ignored.
         [[ $uuid == "s \"$clone\"" ]] || return 1
         count=$((count+1))
         (( count == 1 )) || return 1
@@ -214,8 +219,10 @@ mvc24gc5_active_witness() {
 }
 
 # No --ask, no passwd-file, no GetSecrets and no secret-bearing outputs.
-# IMPORTANT: an independent NM secret agent could STILL display a prompt.
-# Hence this stage is NOT admitted for unattended real-host operation.
+# IMPORTANT: an independent NetworkManager secret agent could STILL display a
+# prompt. This primitive therefore grants no prompt-free credential authority;
+# admission by the parent lifecycle does not turn this call into proof that no
+# external secret agent interaction occurred.
 mvc24gc5_nm_activate_noninteractive() {
     (( $# == 2 )) || return 1
     mvc24ga_uuid_valid "$1" && mvc24gb1_valid_ifname "$2" || return 1
