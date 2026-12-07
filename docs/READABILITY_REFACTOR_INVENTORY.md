@@ -317,8 +317,8 @@ This table includes both current runtime stages and historical stages that still
 | B3 | **Historical/retired:** authenticated owned host-guard disarm/release plus runtime retirement | Former normal maintenance release path; implementation and dedicated tests were later removed | **No current implementation**; historical `combined-operational-host-guard-release.sh` | **Do not create a replacement production stage name unless a live dependency is found** |
 | B4 | Historically an interactive host-guard maintenance safety/orchestration boundary: validate scope, prove no active VPN, require local confirmation, recheck mutable facts, then delegate install to B2 or release to B3 | A subset of safety/admission helpers survives in current source; older install/release/status wrappers appear dormant | `combined-operational-host-guard-acceptance.sh` | Split surviving helpers by actual purpose; do not preserve `B4` as a subsystem name |
 | C1 | Change bootstrap quarantine from DHCP-only style guard to a guard that additionally permits the authenticated pinned OVPN transport endpoint | During guarded OVPN preparation; retained during OVPN stop handback | `combined-operational-c1-bootstrap-transition.sh` | `ovpn_endpoint_guard_transition` |
-| C2 | Bind held lock, guard state, prepared derivative, route and endpoint evidence | Around A3/C1 | `combined-operational-c2-identity-binding.sh` | `prepared_profile_identity_binding` or `guard_profile_witness` |
-| C3 | Orchestrate held B2 -> A3 -> C1 preparation and read-only reattachment | OVPN preparation transaction | `combined-operational-c3-held-lifecycle.sh` | `guarded_ovpn_preparation` |
+| C2 | Reusable read-only witnesses for the held B2 lock/guard transaction, prepared OVPN derivative shape, stable physical endpoint route, and fresh source/clone/endpoint identity | Reused inside A3/C3 and by later activation/public ownership checks; grants no mutation authority | `combined-operational-c2-identity-binding.sh` | `ovpn_preparation_witnesses` |
+| C3 | Own the guarded OVPN bootstrap transaction: install/attest B2, run A3, discover and authenticate endpoint/route evidence through C2, commit C1, validate the durable C1 transition record, and support fresh-process read-only reattachment | Before OVPN activation; its authenticated transition records remain a foundation for later start/stop/reconciliation stages | `combined-operational-c3-held-lifecycle.sh` | `ovpn_bootstrap_transaction` |
 | C4 | Local root/read-only admission and OVPN source/profile preflight | Public OVPN/combined preflight; module also retains older interactive prepare path | `combined-operational-c4-local-admission.sh` | `ovpn_preflight` plus possible legacy-path separation |
 | C5 | Perform noninteractive NM OpenVPN activation after guarded preparation | Activation transaction | `combined-operational-c5-openvpn-activation.sh` | `ovpn_activation` |
 | C6 | Observe resulting active NM/kernel IPv4 tunnel and routes | Immediately after activation | `combined-operational-c6-active-tunnel-observation.sh` | `ovpn_active_route_observation` |
@@ -395,7 +395,92 @@ These names remain discussion candidates. In particular, no uppercase global/sta
 
 If the current `combined-operational-` filename prefix is retained, the module suffixes could eventually simplify to `ovpn-temporary-clone.sh`, `ovpn-temporary-profile-harden.sh`, and `ovpn-profile-prepare.sh`. That is a later filename decision, not part of this documentation checkpoint.
 
-### 6.3 Historical B3/B4 clarification
+### 6.3 C2/C3 clarification
+
+The current source shows that the original C2/C3 labels hide two quite different kinds of responsibility. C2 is primarily a **stateless/read-only witness library**; C3 is the **stateful guarded bootstrap transaction and durable transition-record owner**. Treating them as peer numbered gates obscures this difference.
+
+#### C2: preparation and endpoint witnesses
+
+C2 does not perform a lifecycle transition of its own. Its helpers independently re-prove facts that other stages are about to rely on:
+
+```text
+held B2 controller lock
+        +
+attested B2 guard/runtime
+        +
+prepared derivative has the exact expected non-secret shape
+        +
+stable physical route to selected OVPN endpoint
+        +
+fresh source + clone readbacks still match A3 fingerprints
+        +
+selected remote/port/protocol still matches the prepared derivative
+        |
+        v
+read-only preparation / endpoint witness
+```
+
+The important semantic boundary is that C2 **verifies propositions but grants no authority**. Caller arguments are not trusted as endpoint authority; the endpoint is reconstructed from fresh NetworkManager settings and checked against A3's fingerprints, the physical route is observed twice, and the B2 lock/guard is re-attested. The same witness primitives are reused by A3/C3 and later public ownership/activation code, which is another reason not to model C2 as one linear stage.
+
+This makes the current `identity-binding` filename too narrow. A better module-level concept is `ovpn-preparation-witnesses`, while individual functions should be named for the invariant they witness rather than retain a common C2 prefix. Provisional directions:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc2_lock_held` | Prove the supplied FD is the B2 controller lock and that a separately opened description contends | `host_guard_lock_held` |
+| `mvc24gc2_guard_witness` | Re-attest B2 root/runtime/lock/guard state | `host_guard_transaction_witness` |
+| `mvc24gc2_derivative_format` | Validate the hardened temporary OVPN derivative shape and normalized transport | `ovpn_prepared_profile_shape_valid` |
+| `mvc24gc2_route_snapshot_matches` | Validate one route-get snapshot against endpoint/interface/source identity | `ovpn_endpoint_route_snapshot_matches` |
+| `mvc24gc2_route_witness` | Require two stable route observations matching the expected endpoint path | `ovpn_endpoint_route_witness` |
+| `mvc24gc2_endpoint_witness` | Re-read source/clone settings, re-check fingerprints/candidate transport, route and guard | `ovpn_prepared_endpoint_witness` |
+
+These names remain discussion candidates; no symbol change is authorized by this inventory.
+
+#### C3: guarded OVPN bootstrap transaction
+
+C3 is broader and more stateful than the existing `held-lifecycle` name suggests. Its one-shot mutation path performs the complete pre-activation bootstrap:
+
+```text
+strict admission witness
+        |
+        v
+B2 host-guard install + attestation
+        |
+        v
+A3 prepared OVPN profile
+        |
+        v
+discover selected endpoint + physical source route
+        |
+        v
+C2 fresh endpoint/profile/route/guard witness
+        |
+        v
+C1 endpoint-allowing guard transition
+        |
+        v
+independent live post-C1 witness
+        |
+        v
+authenticated pinned-bootstrap state, still with no VPN authority
+```
+
+C3 then continues to matter after that one-shot path. It parses and authenticates the persisted C1 transition attempt/batch, re-binds interface/source/remote/port/protocol from the authenticated record, verifies live post-C1 nft/topology state, and can reattach read-only from a fresh process to either an original B2 deny-all transaction or a complete C1 transaction. Later activation, protected-output, disconnect and reconciliation stages repeatedly consume `mvc24gc3_transition_records_valid`; therefore the durable transition-record role is part of C3's real production responsibility, not merely historical scaffolding.
+
+The clearer module-level concept is therefore **`ovpn_bootstrap_transaction`**, not `guarded_ovpn_preparation` (which overlaps A3) and not `held_lifecycle` (which says nothing about the endpoint bootstrap or authenticated record). Provisional function directions:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc3_execute_once` | Perform the B2 -> A3 -> C1 guarded bootstrap once | `ovpn_bootstrap_execute_once` |
+| `mvc24gc3_discover_candidate` | Derive and validate selected endpoint/source-route proposition before C2 attestation | `ovpn_bootstrap_discover_endpoint` |
+| `mvc24gc3_transition_payload_valid` | Parse/authenticate the persisted C1 transition attempt and exact nft batch | `ovpn_bootstrap_record_payload_valid` |
+| `mvc24gc3_transition_records_valid` | Authenticate the complete live B2+C1 transition record while the correct lock is held | `ovpn_bootstrap_records_valid` |
+| `mvc24gc3_post_c1_witness` | Re-prove exact live C1 firewall + protected baseline topology/foreign-policy preservation | `ovpn_endpoint_guard_live_witness` |
+| `mvc24gc3_reconcile_readonly` | Fresh-process read-only classification/reattachment of B2 or complete C1 state | `ovpn_bootstrap_reattach_readonly` |
+
+C3's production header is materially stale. It still says the module is not sourced by any production driver and that its admission witness is an unconditional denial. In the current composition, C4 and the operational OpenVPN composition deliberately override `mvc24gc3_admission_witness`, C9 invokes `mvc24gc3_execute_once`, and many later stages consume its authenticated transition records. The future comment-only cleanup should describe the default-deny hook plus its intentional production overrides instead of claiming the module is unreachable.
+
+
+### 6.4 Historical B3/B4 clarification
 
 Historical `.handoff` evidence resolves the original relationship more precisely:
 
@@ -526,14 +611,14 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gc5` | 15 | OVPN NM activation | `ovpn_activation_*` |
 | `mvc24gb4` | 13 | Surviving host-guard safety/admission helpers plus dormant historical maintenance wrappers | Rename live helpers by purpose; classify/remove dormant wrappers separately |
 | `mvc24gc11` | 13 | Tunnel output policy candidate | `ovpn_output_policy_plan_*` |
-| `mvc24gc3` | 13 | Held guarded OVPN preparation | `guarded_ovpn_preparation_*` |
+| `mvc24gc3` | 13 | Guarded OVPN bootstrap transaction + C1 transition record validation/reattachment | `ovpn_bootstrap_*` / `ovpn_bootstrap_record_*` |
 | `mvc24gc4` | 13 | Local OVPN admission/preflight | `ovpn_preflight_*` plus legacy-path names |
 | `mvc24ga` | 12 | NM-native temporary OVPN clone | `ovpn_temporary_clone_*` |
 | `mvc24g` | 11 | GDBus primitive adapter | `gdbus_*` |
 | `mvc24ga2` | 11 | Temporary OVPN clone hardening | `ovpn_clone_hardening_*` |
 | `mvc24gc15` | 11 | Interrupted output transition reattachment | `ovpn_output_reconcile_*` |
 | `mvc24gc18` | 11 | Precommit DNS evidence | `ovpn_precommit_dns_*` |
-| `mvc24gc2` | 11 | Guard/profile/endpoint identity binding | `prepared_profile_*` / witness-specific names |
+| `mvc24gc2` | 11 | Read-only guard/profile/endpoint/route witnesses | Split by witnessed invariant: `host_guard_*`, `ovpn_prepared_profile_*`, `ovpn_endpoint_route_*` |
 | `mvc24gc6` | 11 | Active tunnel/route observation | `ovpn_active_*` |
 | `mvc24n` | 11 | NetworkManager backend | `nm_*` |
 | `mvc24gc14` | 10 | Temporary clone custody witness | `ovpn_clone_custody_*` |
@@ -606,8 +691,8 @@ This table records **manifest definition order**, not runtime execution order.
 | 016 | `combined-operational-ovpn-temporary-harden.sh` | A2 hardening/readback of temporary OVPN clone | Semantic filename; header/symbols retain A2 |
 | 017 | `combined-operational-ovpn-guarded-prepare.sh` | A3 guarded composition of clone + hardening | Semantic filename; header/symbols retain A3 |
 | 018 | `combined-operational-c1-bootstrap-transition.sh` | Transition bootstrap firewall to permit pinned OVPN transport endpoint | **Stage-coded filename; rename required** |
-| 019 | `combined-operational-c2-identity-binding.sh` | Bind lock/guard/prepared-profile/route/endpoint evidence | **Stage-coded filename; rename required** |
-| 020 | `combined-operational-c3-held-lifecycle.sh` | Orchestrate held guarded OVPN preparation and interrupted-transition observation | **Stage-coded and vague filename; rename required** |
+| 019 | `combined-operational-c2-identity-binding.sh` | Reusable read-only witnesses for B2 lock/guard, prepared OVPN profile shape, endpoint route and fresh endpoint identity | **Stage-coded filename; `identity-binding` understates its broader witness role** |
+| 020 | `combined-operational-c3-held-lifecycle.sh` | Guarded OVPN bootstrap transaction, durable C1 transition-record validation and fresh-process read-only reattachment | **Stage-coded and vague filename; `held-lifecycle` does not describe the bootstrap/record role** |
 | 021 | `combined-operational-c5-openvpn-activation.sh` | NetworkManager OVPN activation under guarded authority | **Stage-coded filename; semantic tail is useful** |
 | 022 | `combined-operational-c6-active-tunnel-observation.sh` | Observe active OVPN NM/kernel IPv4 tunnel/routes | **Stage-coded filename; semantic tail is useful** |
 | 023 | `combined-operational-c7-sameboot-activation-reconciliation.sh` | OVPN activation intent, attempt and same-boot result reconciliation | **Stage-coded filename; semantic tail is useful** |
@@ -645,8 +730,8 @@ These are discussion candidates only.
 | Current filename | Candidate semantic filename |
 |---|---|
 | `combined-operational-c1-bootstrap-transition.sh` | `ovpn-endpoint-guard-transition.sh` |
-| `combined-operational-c2-identity-binding.sh` | `ovpn-prepared-profile-identity-binding.sh` |
-| `combined-operational-c3-held-lifecycle.sh` | `ovpn-guarded-preparation.sh` |
+| `combined-operational-c2-identity-binding.sh` | `ovpn-preparation-witnesses.sh` |
+| `combined-operational-c3-held-lifecycle.sh` | `ovpn-bootstrap-transaction.sh` |
 | `combined-operational-c4-local-admission.sh` | `ovpn-local-admission.sh` or `ovpn-preflight.sh` after responsibility review |
 | `combined-operational-c5-openvpn-activation.sh` | `ovpn-activation.sh` |
 | `combined-operational-c6-active-tunnel-observation.sh` | `ovpn-active-route-observation.sh` |
@@ -685,6 +770,8 @@ Examples:
 | `combined-operational-ovpn-native-clone-adapter.sh` | `Not sourced/wired ... UNREACHABLE on a real host` | Describe the live A3 inner clone primitive, its guard/source witnesses, and public preclone ownership hooks |
 | `combined-operational-ovpn-temporary-harden.sh` | `NOT wired to the public controller`; callbacks described as permanent denials | Describe the live A3 inner hardening/readback primitive; callbacks are deliberately overridden by A3 |
 | `combined-operational-ovpn-guarded-prepare.sh` | `No public controller integration`; guard integration described as missing/pending | Describe the current production OVPN preparation transaction and its C2-backed guard witness |
+| `combined-operational-c2-identity-binding.sh` | `No public CLI imports this module` and framing as a private C2 gate | Describe its current reusable read-only witness role across preparation/public ownership/activation paths |
+| `combined-operational-c3-held-lifecycle.sh` | `NOT sourced by ... any production host driver`; admission witness described as unconditional denial | Describe the live OVPN bootstrap transaction, durable C1 record validation, read-only reattachment, and intentional admission-witness overrides |
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
