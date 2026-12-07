@@ -7,6 +7,8 @@ Validated executable SHA-256: `f6a470d89dcc896594afc83a03455b6c90dd4a6f5624d12bd
 
 R1 historical clarification: B3/B4 interpretation updated from retained `.handoff` evidence; still documentation-only with no runtime/source rename.
 
+R1L public-orchestration clarification: exact v2.4.6 caller/override review now maps the public read-only identity/status helpers, public CONNECT ownership/authority coordinator, incomplete-OVPN-start reconciliation state machine, and fresh-process public session convergence coordinator. No runtime/source/schema change.
+
 ## 1. Purpose
 
 MVC has accumulated a large amount of development-history vocabulary in production source. A maintainer currently needs to know internal project history such as `A3`, `B2`, `C13`, `C23T`, `D4`, `gc13`, `pube`, and `C23BF Stage 6` before many function, variable, module, comment, and diagnostic names become understandable.
@@ -1310,6 +1312,214 @@ combined-operational-public-reconcile.sh
 
 These are structural/naming recommendations only. R1K does not move code, alter record formats, change firewall policy or change any lifecycle authority.
 
+
+### 6.13 Public orchestration clarification — read-only identity, CONNECT ownership, incomplete-start reconciliation, and session convergence
+
+The remaining public modules are **not four equivalent command wrappers**. They sit at different authority and lifecycle boundaries:
+
+```text
+public read-only identity/status helpers
+        |
+        +-- exact saved-profile name -> UUID/type binding
+        +-- public list
+        `-- conservative clean-baseline status only
+
+explicit CONNECT
+        |
+        +-- read-only mode preflight / identity binding
+        +-- publish durable public transaction BEFORE first mutation
+        +-- install process-local connect authority / final admission overrides
+        +-- invoke mode-specific lifecycle owner
+        |      OVPN -> protected OVPN composition
+        |      protected WG -> protected-WG lifecycle
+        |      split WG -> split-WG lifecycle
+        |      combined -> protected OVPN then D4 parallel WG
+        +-- upgrade durable public transaction as ownership strengthens
+        +-- publish combined active marker only after exact dual-active observation
+        `-- same-process authenticated cleanup when a failed start is safely owned
+
+OVPN start fails before a normal published session
+        |
+        +-- pre-C7/pre-activation-journal ownership
+        |      random prechecked clone-name intent + optional UUID binding
+        |      -> exact owned-clone cleanup
+        |      -> owned guard release
+        |      -> crash-resumable journal retirement
+        |
+        `-- C7-and-later ownership
+               exact activation journal (+ optional C13)
+               -> classify C1/C11 and hand C11 back to C1 if needed
+               -> stop/delete exact clone
+               -> owned guard release
+               -> crash-resumable journal retirement
+
+explicit DISCONNECT / fresh process
+        |
+        +-- authenticate public transaction/active/completed marker
+        +-- classify mode and partial/active/completed boundary
+        +-- reacquire the correct session lock
+        +-- delegate mode-specific convergence
+        |      incomplete OVPN -> incomplete-start reconciler
+        |      protected WG -> protected-WG lifecycle/recovery
+        |      split WG -> split-WG lifecycle/recovery
+        |      combined WG residue -> WG parallel reconciliation
+        |      OVPN active/absent -> C19/adoption + C23T finalization
+        `-- retire the public marker only after authenticated final convergence
+```
+
+This means the public layer is best understood as **ownership publication + authority binding + orchestration around lower-level lifecycle owners**, not as another networking implementation layer.
+
+#### Public read-only module — two small read-only families, no lifecycle authority
+
+`combined-operational-public-readonly.sh` contains two related but distinct read-only responsibilities.
+
+The first is **saved-profile identity/catalogue resolution**. It enumerates UUIDs first, resolves a human-facing name only when exactly one saved profile matches, verifies the NetworkManager type/service, and binds exact OpenVPN/WireGuard UUIDs for later preflight/dispatch. This deliberately avoids trusting an ambiguous name selector.
+
+The second is **conservative public state observation**. It inventories active VPN/WireGuard/tun rows, the three owned guard tables and fixed runtime roots, and can certify only one strong state: clean baseline. If any MVC runtime/guard/managed VPN state exists, `status` reports it as unverified and grants no lifecycle authority. The strict active/partial-session authentication belongs to the disconnect/convergence layer instead.
+
+Several of these helpers are internal prerequisites, not merely CLI formatting: split-WG preflight reuses the baseline/guard observers, and all public mode selection uses the exact profile-kind/name binding.
+
+So `mvc24pub*` should **not** become one new generic prefix. A later cleanup should name the two responsibility families directly, for example:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24pub_resolve_saved_name_exact` | Resolve exactly one saved profile name to UUID | `saved_profile_uuid_by_exact_name` |
+| `mvc24pub_saved_profile_kind` | Classify an exact saved profile as OVPN or WG | `saved_profile_kind` |
+| `mvc24pub_bind_openvpn_name` | Bind exact saved OVPN UUID | `saved_ovpn_profile_bind` |
+| `mvc24pub_bind_wireguard_name` | Bind exact saved WG UUID | `saved_wg_profile_bind` |
+| `mvc24pub_bind_combined_names` | Bind distinct saved WG + OVPN identities | `saved_combined_profiles_bind` |
+| `mvc24pub_list_readonly` | Public saved OVPN/WG catalogue | `saved_profiles_list_readonly` |
+| `mvc24pub_baseline_clean_readonly` | Certify absence of managed VPN/guard/runtime state | `baseline_clean_witness` |
+| `mvc24pub_status_readonly` | Conservative CLI status: clean baseline or unverified state-present | `public_status_readonly` |
+
+The current filename `public-readonly.sh` is broadly accurate. A future split into profile-identity and public-status modules may improve cohesion, but there is no need to force a rename before function vocabulary settles.
+
+#### Public CONNECT — durable session ownership and explicit mutation authority coordinator
+
+`combined-operational-public-connect.sh` owns more than mode dispatch. Its important responsibilities are:
+
+1. perform/read the exact mode preflight and bind the selected identities;
+2. publish `mvc-public-transaction-v1` **before the first host mutation**;
+3. bind explicit process-local CONNECT authority into the lower-level OVPN/D4/WG admission witnesses;
+4. install the A1 preclone ownership hooks so an OVPN clone can be authenticated even if failure occurs before C7 exists;
+5. invoke the appropriate mode-specific lifecycle owner;
+6. upgrade the durable transaction as stronger ownership journals appear;
+7. for combined mode only, publish `mvc-public-active-v1` after exact dual-active observation;
+8. perform same-process cleanup when a failed transition is already authenticated strongly enough to converge safely.
+
+The actual network lifecycle remains delegated: C17/C19/C23T own protected OVPN transitions, the protected/split WG modules own their standalone modes, and D4 owns the combined parallel-WG lifecycle. Public CONNECT is therefore the **public connect transaction/authority coordinator**, not another tunnel implementation.
+
+The split-WG CONNECT entrypoint currently lives in `combined-operational-wireguard-split.sh`; R1K already identified it as a structural outlier. It belongs with these public connect coordinators when modules are eventually reorganized.
+
+Provisional direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24pubc_preflight_readonly` | Combined public read-only preflight/binding | `connect_combined_preflight` |
+| `mvc24pubc_preflight_openvpn_readonly` | OVPN-only public read-only preflight/binding | `connect_ovpn_preflight` |
+| `mvc24pub_connect_admission_witness` | Prove explicit current-process CONNECT authority for the selected mode/stage | `connect_authority_witness` |
+| `mvc24pubc_transaction_write` | Publish/upgrade the durable public session transaction | `connect_transaction_publish` |
+| `mvc24pubc_publish_preclone_intent` | Publish pre-clone-write OVPN ownership intent | `connect_ovpn_preclone_intent_publish` |
+| `mvc24pubc_publish_preclone_binding` | Bind the observed raw temporary OVPN clone UUID | `connect_ovpn_preclone_binding_publish` |
+| `mvc24pubc_publish_active_session` | Publish the exact combined active marker | `connect_combined_active_publish` |
+| `mvc24pubc_connect_openvpn_once` | Coordinate one public OVPN-only CONNECT | `connect_ovpn_once` |
+| `mvc24pubc_connect_wireguard_protected_once` | Coordinate one protected-WG CONNECT | `connect_wg_protected_once` |
+| `mvc24pubc_connect_once` | Coordinate one combined OVPN + parallel-WG CONNECT | `connect_combined_once` |
+| `mvc24pubc_connect_wireguard_split_once` | Coordinate one split-WG CONNECT; currently located in the split-WG module | `connect_wg_split_once` and move with the other public connect coordinators |
+
+The public transaction/active record magics, state values, field order and embedded hashes are **persistent same-boot ownership schema**. In particular `mvc-public-transaction-v1`, `mvc-public-active-v1`, transaction states such as `prepared-before-mutation`, `openvpn-protected`, `dual-active-observed`, `wireguard-protected`, `wireguard-split-prepared`/`wireguard-split`, and fields such as `d4_intent_sha` must not be renamed as part of ordinary source-symbol cleanup.
+
+#### Incomplete OVPN-start reconciliation — two ownership windows in one real cleanup state machine
+
+`combined-operational-public-openvpn-early-reconcile.sh` is substantially broader than the word `early` suggests. It is the mutation-capable **incomplete OVPN-start reconciliation/finalization state machine**, used both by same-process CONNECT failure handling and by a later fresh `disconnect`.
+
+It has two distinct authenticated entry paths:
+
+- **Before the C7 activation journal exists:** authority comes from the public preclone intent published immediately before the first NM clone write, optionally strengthened by the post-clone UUID binding. The reconciler can identify/delete only that owned temporary clone, release the still-owned B2/C1 guard, and retire the runtime into the preclone archive.
+- **C7 and later:** authority comes from the exact C7 activation journal, C1 transition evidence and optional C13 OUTPUT-transition intent. The reconciler publishes its own cleanup plan, hands exact C11 back to C1 when necessary, stops/deletes the exact clone, releases the owned guard, proves final safety, and archives the fixed runtime roots.
+
+This is a genuine **reconciliation executor**, unlike C15 which only classifies C13 state read-only. Every cleanup mutation is preceded/bound by durable intent, and network-clean retirement can resume filesystem-only from the durable retirement record.
+
+The preferred module concept is **`ovpn_incomplete_start_reconciliation`**. The current file is large enough that the two ownership windows may eventually merit internal decomposition, but they belong to one semantic problem: safely converging a public OVPN CONNECT that never reached a normal published session.
+
+Provisional direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24pube_preclone_intent_valid` | Authenticate the pre-C7/pre-activation-journal clone ownership intent | `ovpn_incomplete_start_preclone_intent_valid` |
+| `mvc24pube_preclone_binding_valid` | Authenticate the observed raw clone UUID binding | `ovpn_incomplete_start_preclone_binding_valid` |
+| `mvc24pube_reconcile_pre_c7_locked` | Converge the pre-activation-journal clone/guard window to baseline | `ovpn_incomplete_start_preclone_reconcile_locked` |
+| `mvc24pube_prepare_plan_locked` | Publish/reopen the C7+ cleanup plan | `ovpn_incomplete_start_plan_prepare_locked` |
+| `mvc24pube_ensure_c1_guard` | Normalize exact C11 to C1 when the failed start reached C13 | `ovpn_incomplete_start_restore_endpoint_guard` |
+| `mvc24pube_stop_clone_if_needed` | Observation-driven stop of the exact owned clone | `ovpn_incomplete_start_clone_stop_if_active` |
+| `mvc24pube_delete_clone_if_needed` | Observation-driven delete of the exact owned clone | `ovpn_incomplete_start_clone_delete_if_present` |
+| `mvc24pube_release_guard` | Release the exact owned guard after no-VPN/final-safety proof | `ovpn_incomplete_start_guard_release` |
+| `mvc24pube_retire_runtime_roots` | Publish retirement intent and archive the cleaned partial-start journals | `ovpn_incomplete_start_runtime_retire` |
+| `mvc24pube_reconcile_incomplete_start_locked` | Coordinate C7+ incomplete-start convergence | `ovpn_incomplete_start_reconcile_locked` |
+
+All `mvc-public-preclone-*` and `mvc-public-early-*` durable record magics/fields/hash relationships are compatibility/recovery schema and remain outside ordinary readability renames.
+
+#### Public DISCONNECT — fresh-process authenticated session convergence, not merely a stop wrapper
+
+`combined-operational-public-disconnect.sh` is the broadest public coordinator. Its semantic center is **fresh-process public session convergence**.
+
+It first authenticates the durable public transaction/active marker and reconstructs the session mode. From there it can safely handle several boundaries without assuming the original healthy tunnel shape still exists:
+
+- already-clean baseline;
+- completed C23T archive with only a stranded public marker left to retire;
+- `prepared-before-mutation` with no mutation, pre-C7 OVPN mutation, C7+ incomplete OVPN start, or protected-WG partial start;
+- split-WG prepared/partial/active state under the dedicated split lock;
+- protected-WG active/partial state under B2;
+- OpenVPN-only or combined sessions where the exact owned OVPN clone is still active but degraded;
+- OpenVPN dropout where the exact owned clone is already absent;
+- combined sessions with surviving/partial WG state, which are normalized through the combined-WG reconciler before OVPN convergence;
+- C19/C23T finalization and final public transaction/active-marker retirement.
+
+The public marker is therefore an **index/binding**, not teardown authority by itself. The fresh process reacquires the relevant lock, revalidates same-boot namespaces and immutable journal hashes, reconstructs exact identities and only then grants process-local disconnect authority.
+
+The preferred module concept is **`public_session_convergence`**. Keeping the CLI entrypoint named `disconnect` is still appropriate; the point is that its internal helpers should describe authentication, classification, convergence and retirement rather than imply a simple tunnel-down operation.
+
+Provisional direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24pubd_parse_transaction_marker` | Authenticate/reconstruct a live public transaction marker | `session_transaction_rehydrate` |
+| `mvc24pubd_parse_active_marker` | Authenticate/reconstruct the combined active marker | `session_active_marker_rehydrate` |
+| `mvc24pubd_parse_completed_session_marker` | Authenticate a stranded public marker against completed C23T archive | `completed_session_marker_rehydrate` |
+| `mvc24pubd_acquire_existing_lock` | Reopen/acquire the existing B2 session lock | `session_lock_reopen` |
+| `mvc24pubd_load_d4_intent` | Reconstruct exact WG ownership from the D4 intent | `session_wg_intent_rehydrate` |
+| `mvc24pubd_rehydrate_openvpn_identity_locked` | Reconstruct exact owned OVPN source/clone identity without requiring healthy tunnel shape | `session_ovpn_identity_rehydrate_locked` |
+| `mvc24pubd_openvpn_owned_active_observed` | Classify exact owned OVPN clone as active | `session_ovpn_active_witness` |
+| `mvc24pubd_openvpn_absent_observed` | Classify exact owned OVPN clone as already absent | `session_ovpn_absent_witness` |
+| `mvc24pubd_stop_openvpn_convergent` | Stop the authenticated OVPN side from degraded/current observed state | `session_ovpn_converge_to_stopped` |
+| `mvc24pubd_adopt_openvpn_absence_to_c1` | Convert truthful already-absent OVPN ownership into the C19/C1 stop boundary | `session_ovpn_absence_adopt_to_endpoint_guard` |
+| `mvc24pubd_disconnect_once` | Authenticate and converge one public session/partial session to its safe terminal state | `public_session_converge_once` (CLI remains `disconnect`) |
+
+`public-disconnect.sh` is sourced **after** `public-connect.sh` and is the final definition owner for three intentional override chains: `mvc24gco_enabled`, `mvc24gd4_authority_witness`, and `mvc24gd4_post_openvpn_cleanup_witness`. Its final definitions deliberately preserve private operation while admitting both public CONNECT and public DISCONNECT/split contexts. Any later module split or rename must move these override definitions atomically and preserve source order/provenance tests.
+
+`public-connect.sh` separately remains the final owner of the A1 public ownership hooks `mvc24ga_preclone_intent_hook` and `mvc24ga_postclone_identity_hook`. Those hooks are another override-sensitive seam and must stay bound to the durable public preclone records.
+
+Recommended module direction after classification:
+
+```text
+combined-operational-public-openvpn-early-reconcile.sh
+    -> ovpn-incomplete-start-reconciliation.sh
+
+combined-operational-public-readonly.sh
+    -> keep as public-readonly.sh initially, or later split
+       saved-profile identity/catalogue from conservative status observation
+
+combined-operational-public-connect.sh
+    -> public-session-connect.sh
+       (move split-WG public CONNECT coordinator here)
+
+combined-operational-public-disconnect.sh
+    -> public-session-convergence.sh
+       (keep CLI verb `disconnect`; preserve final override ownership atomically)
+```
+
+These are naming/structure conclusions only. R1L does not alter any public marker schema, record state string, hash relationship, source ordering, admission authority, network mutation or runtime behavior.
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -1379,12 +1589,12 @@ The following table groups **distinct function names** in the exact 49-module ru
 
 | Current prefix | Distinct functions | Current semantic area | Rename direction |
 |---|---:|---|---|
-| `mvc24pube` | 72 | Incomplete/early OVPN public reconciliation | Name by observed/reconciled state and action |
+| `mvc24pube` | 72 | Mutation-capable incomplete OVPN-start reconciliation across pre-activation-journal and C7+ ownership windows, including guard/clone cleanup and crash-resumable retirement | `ovpn_incomplete_start_*`, with preclone-specific names where needed |
 | `mvc24gd4` | 42 | Mixed namespace: combined parallel-WG lifecycle owner plus shared WG profile/route/hash/observation primitives reused by standalone WG modes | `wg_parallel_*` only for combined lifecycle actions; move shared primitives to responsibility-specific `wg_*` names |
 | `mvc24gc23t` | 39 | Finalization state machine: stopped-session reconstruction, post-stop safety, owned-guard release, clone deletion, archive/resume | `session_finalization_*` / phase-specific actions |
 | `mvc24gwg` | 35 | Protected-WG lifecycle owner **plus shared owned-WG cleanup/profile-absence helpers reused by split mode** | `wg_protected_*` for protected-only actions; extract shared cleanup to responsibility-specific `wg_*` names |
-| `mvc24pubc` | 32 | Public connect coordinator | `connect_*` or mode-specific connect actions |
-| `mvc24pubd` | 32 | Public disconnect coordinator | `disconnect_*` / convergence action |
+| `mvc24pubc` | 32 | Public CONNECT ownership/authority coordinator: durable transaction publication/upgrades, OVPN preclone hooks, mode orchestration and same-process failure cleanup | `connect_*` / mode-specific connect and public-session record actions |
+| `mvc24pubd` | 32 | Fresh-process public session ownership authentication and convergence across completed, partial, dropout and active states | `session_*` / convergence/rehydration actions; keep CLI verb `disconnect` |
 | `mvc24gc19` | 22 | Durable OVPN stop transaction: C11 -> C1 handback, stop intent, one-shot NM disconnect, poststate observation | `ovpn_stop_*` / `ovpn_endpoint_guard_handback_*` |
 | `mvc24op` | 21 | **Mixed unrelated operational helpers** | Split by actual responsibility; do not mechanically preserve one prefix |
 | `mvc24gb2` | 20 | Host guard transaction/lock/journal | `host_guard_*` / `session_lock_*` |
@@ -1399,7 +1609,7 @@ The following table groups **distinct function names** in the exact 49-module ru
 | `mvc24gc1` | 16 | Pinned OVPN endpoint guard transition | `ovpn_endpoint_guard_*` |
 | `mvc24gd2` | 16 | Shared saved-WG profile shape, endpoint resolution and physical-underlay assessment | `wg_saved_profile_*` / `wg_endpoint_*` / underlay-witness names |
 | `mvc24gd3` | 16 | Mixed namespace: live shared WG profile/source/prefix helpers plus dormant historical endpoint-route/parallel-guard planning | Split/classify first; common `wg_profile_*`/`wg_*` helpers versus retained combined planning only if still needed |
-| `mvc24pub` | 16 | Shared public read-only/session helpers | Name each helper by actual data/action; no generic project prefix |
+| `mvc24pub` | 16 | Two read-only families: exact saved-profile identity/catalogue plus conservative baseline/status observation | `saved_profile_*`, `baseline_*`, `public_status_*`; avoid one replacement prefix |
 | `mvc24gc5` | 15 | Guarded NetworkManager OVPN activation + immediate active-NM witnesses | `ovpn_nm_activation_*` / witness-specific names |
 | `mvc24gb4` | 13 | Surviving host-guard safety/admission helpers plus dormant historical maintenance wrappers | Rename live helpers by purpose; classify/remove dormant wrappers separately |
 | `mvc24gc11` | 13 | Prospective protected OVPN OUTPUT policy construction and exact postshape verification | `ovpn_output_policy_plan_*` / policy-specific names |
@@ -1509,10 +1719,10 @@ This table records **manifest definition order**, not runtime execution order.
 | 042 | `combined-operational-wireguard-protected.sh` | Standalone protected-WG kill-switched lifecycle, B2/guard release/finalization, plus shared owned-WG cleanup primitives reused by split mode | **Filename is broadly semantic, but shared cleanup helpers should be extracted/named generically; header still uses C23BJ Stage 2** |
 | 043 | `combined-operational-wireguard-split.sh` | Standalone split-WG lifecycle with dedicated split lock and no host guard; also contains the public split CONNECT coordinator | **Filename is broadly semantic, but public connect orchestration should move out; header still uses C23BL Stage 3** |
 | 044 | `combined-operational-public-reconcile.sh` | Combined/D4 WG reconciliation: authenticate/inventory WG residue and converge partial-start/OVPN-loss states to no WG residue + exact C11 + private holds | **`public-reconcile` is too broad; current runtime callers are combined-mode only. Candidate concept: `wg-parallel-reconciliation`** |
-| 045 | `combined-operational-public-openvpn-early-reconcile.sh` | Reconcile incomplete OVPN start before/around activation intent | Semantic; header uses C23BE/C23BF Stage 7 |
-| 046 | `combined-operational-public-readonly.sh` | Public list/status/profile-identity read-only operations | Semantic; header uses C23AT/C23AX |
-| 047 | `combined-operational-public-connect.sh` | Public connect transaction and mode coordinators | Semantic; header uses C23BE/C23BF Stage 6 |
-| 048 | `combined-operational-public-disconnect.sh` | Fresh-process active/partial session reattachment and disconnect convergence | Semantic; header uses C23BE/C23BF Stage 6 |
+| 045 | `combined-operational-public-openvpn-early-reconcile.sh` | Mutation-capable incomplete OVPN-start reconciliation across pre-C7/pre-activation-journal and C7+ ownership: exact clone/guard convergence plus crash-resumable journal retirement | **`early` understates the C7+/optional-C13 path; candidate concept `ovpn-incomplete-start-reconciliation`** |
+| 046 | `combined-operational-public-readonly.sh` | Exact saved-profile identity/catalogue helpers plus conservative clean-baseline/status observation; no lifecycle authority | **Broad but semantic; may later split profile identity from status observation; header still uses C23AT/C23AX** |
+| 047 | `combined-operational-public-connect.sh` | Public CONNECT ownership/authority coordinator: pre-mutation transaction, OVPN preclone hooks, mode lifecycle dispatch, transaction upgrades, combined active publication and same-process cleanup | **Semantically coherent but `Stage 6` header is stale; move split-WG public CONNECT wrapper here. Candidate `public-session-connect.sh`** |
+| 048 | `combined-operational-public-disconnect.sh` | Fresh-process public session ownership authentication/convergence across completed markers, partial starts, WG/OVPN dropout, active teardown and finalization | **`disconnect` is the CLI verb but understates the internal convergence/retirement role; candidate `public-session-convergence.sh`; final override owner for key admission seams** |
 | 049 | `combined-controller-entry.sh` | CLI dispatcher | Semantic; comments still mention legacy internal namespace/v2.4 compatibility |
 
 ## 10. Provisional stage-coded module rename map
@@ -1584,8 +1794,10 @@ Examples:
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
-| public connect/disconnect | `C23BE + C23BF Stage 6` | Describe current public transaction/convergence responsibilities |
-| early OVPN reconcile | `C23BE + C23BF Stage 7` | Describe current incomplete-start reconciliation |
+| `combined-operational-public-connect.sh` | `C23BE + C23BF Stage 6`; comments still frame later hardening as the primary identity | Describe durable public CONNECT ownership publication, process-local authority binding, mode orchestration, OVPN preclone ownership hooks and same-process authenticated cleanup |
+| `combined-operational-public-disconnect.sh` | `C23BE + C23BF Stage 6`; fresh-process role described through historical stage terminology | Describe fresh-process public session authentication/convergence across partial/active/dropout/completed states and its final override ownership |
+| `combined-operational-public-readonly.sh` | `C23AT` / `C23AX` historical checkpoint framing | Describe exact saved-profile identity/catalogue helpers and deliberately conservative baseline/status observation |
+| `combined-operational-public-openvpn-early-reconcile.sh` | `C23BE + C23BF Stage 7`; `early` framing obscures the C7+/optional-C13 cleanup path | Describe the two authenticated incomplete-start ownership windows, durable cleanup intents, C11->C1 handback when needed, exact clone/guard cleanup and crash-resumable retirement |
 | protected WG | `C23BJ Stage 2` | Describe the live protected-WG kill-switched lifecycle, its B2/guard release boundaries and shared cleanup helpers |
 | split WG | `C23BL Stage 3` | Describe the live no-guard split-WG lifecycle, dedicated split lock and public-connect boundary |
 | `combined-operational-public-reconcile.sh` | `C23BD` partial-start framing no longer covers OVPN-dropout/convergence callers | Describe combined/D4 WG reconciliation to the C11 + private-hold handoff; classify the currently uncalled inverse-dropout helpers separately |
@@ -1843,7 +2055,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17, C19/C23T, D2/D3/D4, standalone protected/split WG, and combined WG reconciliation roles are now semantically mapped; the major historical stage vocabulary and WG mode boundaries are now covered.
+- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17, C19/C23T, D2/D3/D4, standalone protected/split WG, combined WG reconciliation, and the public read-only/CONNECT/incomplete-OVPN-start/session-convergence layer are now semantically mapped; the major historical stage and public orchestration vocabulary is now covered.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -1861,7 +2073,7 @@ Possible small families:
 6. A1/A2/A3 OVPN profile preparation (rename as one override-aware subsystem);
 7. B1/B2 guard plan/transaction;
 8. individual C-stage OVPN families;
-9. public connect/disconnect/reconciliation families;
+9. public read-only profile/status helpers, incomplete-OVPN-start reconciliation, public CONNECT ownership/orchestration and public session convergence — preserving the final override-owner chain atomically;
 10. dispatcher and generic helper families.
 
 Each family should be reviewed before implementation. No global `mvc24 -> ...` replacement should be attempted.
