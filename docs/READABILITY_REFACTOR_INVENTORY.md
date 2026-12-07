@@ -332,8 +332,8 @@ This table includes both current runtime stages and historical stages that still
 | C16 | Read-only protected-DNS observation after a proven C13 commit: bind fixed host resolver/NSS evidence to the authenticated tunnel source, verify two stable DNS captures around exact C11 nft poststate plus stable NM/route evidence, and grant no DNS-change or traffic authority. Its fixed-path DNS capture primitive is also reused by C18 before commit | Post-C13 observation inside C17 and during authenticated re-observation paths; complements C18 by checking DNS again after the OUTPUT transition rather than authorising it | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn_protected_dns_observation` |
 | C17 | One-shot protected-OVPN start orchestration: run C9 through active OVPN behind C1, run the durable C13 OUTPUT transition (with C18 precommit witnesses), then require C16 post-transition DNS observation while the same B2 lock/session context remains valid | Internal composition boundary used by the production OVPN composition start path. It publishes no independent durable ownership record; C3/C7/C13 remain the durable transaction anchors beneath it | `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn_protected_start_sequence` |
 | C18 | Read-only precommit stability witness for the C13 OUTPUT transition: capture stable NM active-connection, kernel route and host-DNS/NSS evidence while C1 still blocks ordinary OUTPUT, then after C13 seals intent require the same evidence plus guard/lock/intent continuity immediately before commit | Called only by C13, once before intent and once after intent; grants no mutation or traffic authority | `combined-operational-c18-precommit-dns-gate.sh` | `ovpn_output_precommit_witness` |
-| C19 | Hand OUTPUT back to the C1 endpoint-only guard, stop OVPN, verify post-state | Normal/reconciled OVPN shutdown | `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn_protected_stop` |
-| C23T | Release owned nft state, delete temporary clone, archive journals, close session; resume interrupted finalization | Final session convergence | `combined-operational-c23t-session-finalize.sh` | `session_finalization` |
+| C19 | Own the durable OVPN stop/handback transaction: construct the exact C11 -> C1 OUTPUT handback, publish immutable stop intent before the nft mutation, verify exact C1, issue NetworkManager disconnect at most once, and classify success only from observed no-VPN + C1 poststate. A separate truthful already-absent intent supports published sessions where OpenVPN disappeared independently | Stop boundary only: C1 deliberately remains installed and the temporary clone/journals remain owned for C23T; C19 grants no guard release or final cleanup authority | `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn_stop_transaction` |
+| C23T | Own final session convergence after C19: reconstruct authenticated C3/C7/C13/C19 ownership, prove no VPN + exact C1 + post-session safety, publish/execute one-shot owned-guard release, publish/execute one-shot temporary-clone deletion, publish an archive plan, move all live journals into the same-boot completed archive, close the original lock, and resume interrupted finalization without blind mutation retry | Finalization boundary from stopped OVPN with C1 retained to baseline networking + archived same-boot evidence; once the archive plan exists, continuation is filesystem-only | `combined-operational-c23t-session-finalize.sh` | `session_finalization` |
 | D2 | Read-only semantic assessment of a saved WG profile | Combined and WG preflight | `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg_profile_assessment` |
 | D3 | Construct temporary WG profile, pinned endpoint-route and parallel-guard plan | Combined preflight/planning | `combined-operational-d3-wireguard-parallel-plan.sh` | `wg_parallel_plan` |
 | D4 | Publish/activate/verify/tear down live parallel WG while OVPN owns ordinary Internet | Combined live session | `combined-operational-d4-wireguard-parallel-live.sh` | `wg_parallel_session` |
@@ -955,6 +955,80 @@ C17 -> ovpn-protected-start-sequence.sh
 
 The C17 admission callback is one of the 18 intentional Bash override chains, so any later C17 rename must update both the default-deny definition and the composition override in the same bounded checkpoint. C15 also consumes durable C13/C7/C1 record fields; its **source-level identifiers** can be renamed mechanically, but the serialized record schema remains outside ordinary readability scope as already noted in section 13.7.
 
+### 6.10 C19/C23T clarification — durable OVPN stop transaction versus final session convergence
+
+C19 and C23T form the shutdown boundary, but deliberately stop at different ownership states. C19 makes the protected OpenVPN session safe to finalize; C23T is the component that actually returns the controller-owned session to baseline.
+
+```text
+protected OVPN state (C11 OUTPUT policy)
+ |
+ +-- C19 durable OVPN stop transaction
+ |    +-- reconstruct/verify C13 + C7 + C1 ownership
+ |    +-- build exact C11 -> C1 handback batch
+ |    +-- publish immutable handback/stop intent
+ |    +-- commit handback once and verify exact C1
+ |    +-- request NM disconnect once
+ |    `-- observe no active VPN + exact C1
+ |         result: OVPN stopped, C1 retained, journals retained
+ |
+ `-- C23T session finalization
+      +-- reconstruct C3/C7/C13/C19 session under the original lock
+      +-- prove no VPN + exact C1 + post-session safety
+      +-- publish guard-release intent -> delete owned nft tables once -> observe absence
+      +-- publish clone-delete intent -> delete exact temporary clone once -> observe absence
+      +-- publish immutable archive plan
+      +-- archive activation/output/disconnect/controller journals
+      +-- move completion record last
+      `-- close lock
+           result: baseline networking + same-boot completed archive
+```
+
+C19 is therefore more than an `ovpn_stop` helper. It owns a **durable stop transaction** at `/run/mvc-disconnect`. The normal path publishes intent before the C11 -> C1 nft mutation, verifies the restrictive C1 poststate, then issues `nmcli connection down` exactly once. The command exit code is diagnostic only: success is determined from bounded read-only poststate observation while C1 remains fail-closed. A nonzero or lost reply is never blindly retried.
+
+The module also supports the v2.4.1-and-later **truthful already-absent OpenVPN path**. If a published session loses OpenVPN independently, public disconnect can perform the same authenticated C11 -> C1 handback and publish a distinct intent bound to the live public marker. That record explicitly does **not** claim C19 stopped NetworkManager; it proves only that the same owned session was authenticated, OpenVPN was observed absent, and the handback was attempted. C23T accepts either C19 intent shape because its finalization prerequisites are the same: no active VPN, exact C1, unchanged foreign policy, exact clone/session identity and the original controller lock.
+
+C19 deliberately does **not** remove the three owned nft tables, delete the temporary OVPN clone, archive any journal, or close the controller lock. Its successful terminal condition is semantically “OpenVPN stopped, endpoint guard retained, finalization pending.” This boundary is important enough that the preferred module concept is **`ovpn_stop_transaction`**, not merely `ovpn_protected_stop`.
+
+C23T starts from that retained-C1 state and owns the remaining **session finalization state machine**. It reconstructs durable C3/C7/C13/C19 identity even in a fresh process, proves VPN inactivity and exact C1/foreign-policy state, and applies a post-session safety witness before any guard release. Current v2.4.6 semantics do not require the physical IPv4/link topology to equal the pre-connect snapshot: such drift is diagnostic. The bounded convergence loop is reserved for controller-managed route removal / IPv6-safe poststate, while journal, lock, VPN-inactivity and C1/foreign-policy failures remain hard failures.
+
+Finalization then has three durable phases:
+
+1. **Owned-guard release** — publish `release-intent` plus the exact three-table delete batch, execute the nft delete once, and prove the owned tables are absent while foreign policy is unchanged.
+2. **Temporary-clone deletion** — publish `clone-delete-intent`, execute deletion once, and prove absence from a successful complete NM UUID inventory while the saved source remains present.
+3. **Journal retirement/archive** — publish `archive-plan`, move activation/output-transition/disconnect/controller evidence under `/run/mvc-completed/<clone>`, move the completion runtime last, then close the original lock.
+
+`mvc24gc23t_reconcile_once` is consequently a **resume/continuation state machine**, not a generic retry loop. If a release or clone-delete intent already exists, the mutation is never reissued; poststate must prove it completed or finalization stops. A mutation may be newly initiated only when the preceding phase is proven complete and no intent for that mutation exists yet. Once `archive-plan` exists, all network mutations are already complete and continuation is filesystem-only.
+
+Provisional function-level direction:
+
+| Current symbol | Actual responsibility | Candidate direction |
+|---|---|---|
+| `mvc24gc19_write_c1_handback` | Build the exact protected-OUTPUT -> endpoint-guard handback batch | `ovpn_endpoint_guard_handback_write` |
+| `mvc24gc19_kernel_witness` | Verify exact C11 or C1 owned firewall state plus foreign-policy preservation | `ovpn_stop_firewall_state_witness` |
+| `mvc24gc19_intent_valid` | Validate either supported durable OVPN-stop ownership record | `ovpn_stop_intent_valid` |
+| `mvc24gc19_publish_intent` | Publish normal stop/handback intent before mutation | `ovpn_stop_intent_publish` |
+| `mvc24gc19_publish_absent_intent` | Publish truthful handback intent when owned OpenVPN is already absent | `ovpn_stop_already_absent_intent_publish` |
+| `mvc24gc19_observe_disconnect_poststate` | Bounded read-only observation after the one-shot NM stop request | `ovpn_stop_poststate_observe_bounded` |
+| `mvc24gc19_execute_once` | Execute the durable C11 -> C1 -> NM-stop transaction once | `ovpn_stop_transaction_once` |
+| `mvc24gc23t_recover_locked_session` | Reconstruct stopped-session identity from durable journals under the original lock | `session_finalization_reconstruct_locked` |
+| `mvc24gc23t_c1_witness` | Prove retained endpoint guard + no-VPN + post-session safety, with bounded safe convergence only | `session_finalization_prerequisites_witness` |
+| `mvc24gc23t_publish_release_intent` | Publish immutable owned-guard release intent and exact delete batch | `session_finalization_guard_release_intent_publish` |
+| `mvc24gc23t_release_post_witness` | Prove owned guard absent and foreign nft policy unchanged | `session_finalization_guard_release_poststate_witness` |
+| `mvc24gc23t_publish_clone_delete_intent` | Publish one-shot exact temporary-clone deletion intent | `session_finalization_clone_delete_intent_publish` |
+| `mvc24gc23t_publish_archive_plan` | Publish immutable completed-session archive plan | `session_finalization_archive_plan_publish` |
+| `mvc24gc23t_archive_continue` | Resume crash-safe journal archival, moving completion last | `session_finalization_archive_continue` |
+| `mvc24gc23t_execute_once` | Execute same-process finalization from retained C1 to completed archive | `session_finalize_once` |
+| `mvc24gc23t_reconcile_once` | Resume interrupted finalization without replaying ambiguous mutations | `session_finalization_resume_once` |
+
+Recommended module concepts:
+
+```text
+C19  -> ovpn-stop-transaction.sh
+C23T -> session-finalization.sh
+```
+
+Both admission callbacks are among the 18 intentional Bash override chains, so later symbol renames must update the default-deny definitions and the composition overrides atomically. More importantly, C19/C23T own a chain of recovery-consumed persistent records; source-level names can be cleaned independently, but the serialized record magics/fields must remain frozen unless a separately approved schema migration is performed (section 13.9).
+
 ## 7. Historical checkpoint labels still present in production comments
 
 The runtime modules contain 508 references to 54 distinct historical labels:
@@ -1026,11 +1100,11 @@ The following table groups **distinct function names** in the exact 49-module ru
 |---|---:|---|---|
 | `mvc24pube` | 72 | Incomplete/early OVPN public reconciliation | Name by observed/reconciled state and action |
 | `mvc24gd4` | 42 | Parallel WG live lifecycle | `wg_parallel_*` concepts |
-| `mvc24gc23t` | 39 | Session finalization/convergence | `session_finalization_*` / specific action |
+| `mvc24gc23t` | 39 | Finalization state machine: stopped-session reconstruction, post-stop safety, owned-guard release, clone deletion, archive/resume | `session_finalization_*` / phase-specific actions |
 | `mvc24gwg` | 35 | Standalone protected WG lifecycle | `wg_protected_*` concepts |
 | `mvc24pubc` | 32 | Public connect coordinator | `connect_*` or mode-specific connect actions |
 | `mvc24pubd` | 32 | Public disconnect coordinator | `disconnect_*` / convergence action |
-| `mvc24gc19` | 22 | Protected OVPN stop | `ovpn_stop_*` / handback action |
+| `mvc24gc19` | 22 | Durable OVPN stop transaction: C11 -> C1 handback, stop intent, one-shot NM disconnect, poststate observation | `ovpn_stop_*` / `ovpn_endpoint_guard_handback_*` |
 | `mvc24op` | 21 | **Mixed unrelated operational helpers** | Split by actual responsibility; do not mechanically preserve one prefix |
 | `mvc24gb2` | 20 | Host guard transaction/lock/journal | `host_guard_*` / `session_lock_*` |
 | `mvc24gco` | 20 | OVPN lifecycle composition | `ovpn_session_*` or direct action names |
@@ -1142,8 +1216,8 @@ This table records **manifest definition order**, not runtime execution order.
 | 030 | `combined-operational-c13-journalled-output-commit.sh` | Durable protected-OUTPUT transition transaction: candidate generation, intent publication, C18 precommit witnesses, single nft commit, exact poststate observation and failure diagnostics | **Stage-coded filename; `commit` understates its transaction/ownership and recovery-record role** |
 | 031 | `combined-operational-c15-output-reattachment.sh` | Read-only C13 intent/candidate reattachment and exact C1-vs-C11 OUTPUT-transition state classification | **Stage-coded filename; `reattachment` is only part of the responsibility and `reconcile` can imply mutation that C15 deliberately does not perform** |
 | 032 | `combined-operational-c17-held-openvpn-vertical.sh` | One-shot C9 -> C13(C18) -> C16 protected-OVPN start sequence under one held B2 context | **Stage-coded and development-jargon filename; `vertical` hides that this is an orchestration layer rather than another durable transaction owner** |
-| 033 | `combined-operational-c19-protected-openvpn-stop.sh` | Protected OVPN firewall handback + NM stop | **Stage-coded filename; semantic tail is useful** |
-| 034 | `combined-operational-c23t-session-finalize.sh` | Final guard release, clone deletion, journal archival and recovery | **Historical checkpoint in filename; rename required** |
+| 033 | `combined-operational-c19-protected-openvpn-stop.sh` | Durable C11 -> C1 handback/OVPN-stop transaction, including normal and truthful already-absent ownership records | **Stage-coded filename; `protected-openvpn-stop` misses the durable handback transaction/ownership role** |
+| 034 | `combined-operational-c23t-session-finalize.sh` | Finalization state machine: stopped-session reconstruction, safe convergence, owned-guard release, exact clone deletion, crash-resumable archive/retirement | **Historical checkpoint in filename; semantic tail is useful but `C23T` must disappear** |
 | 035 | `combined-operational-c4-local-admission.sh` | Live public OVPN connect preflight plus retained interactive local bootstrap-admission/status surface | **Stage-coded filename and mixed responsibilities; caller classification now shows the live preflight should be separated semantically from the legacy private surface** |
 | 036 | `combined-preflight.sh` | General read-only preflight helpers | Semantic but broad; stale “Phase C” comment |
 | 037 | `combined-networkmanager-backend.sh` | NetworkManager profile/backend primitives | Semantic; stale “development only” comment |
@@ -1182,7 +1256,7 @@ These are discussion candidates only.
 | `combined-operational-c16-protected-dns-acceptance.sh` | `ovpn-protected-dns-observation.sh` |
 | `combined-operational-c17-held-openvpn-vertical.sh` | `ovpn-protected-start-sequence.sh` |
 | `combined-operational-c18-precommit-dns-gate.sh` | `ovpn-output-precommit-witness.sh` |
-| `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn-protected-stop.sh` |
+| `combined-operational-c19-protected-openvpn-stop.sh` | `ovpn-stop-transaction.sh` |
 | `combined-operational-c23t-session-finalize.sh` | `session-finalization.sh` |
 | `combined-operational-d2-wireguard-semantic-readonly.sh` | `wg-profile-assessment.sh` |
 | `combined-operational-d3-wireguard-parallel-plan.sh` | `wg-parallel-plan.sh` |
@@ -1221,6 +1295,8 @@ Examples:
 | `combined-operational-c15-output-reattachment.sh` | `PRIVATE` and says no host/public tool sources it | Describe the live read-only C13 transition state witness/classifier whose intent/candidate helpers are consumed by public reconciliation, disconnect and finalization; retain its strict no-mutation/no-retry boundary |
 | `combined-operational-c16-protected-dns-acceptance.sh` | Says no real-host entry point imports it and frames the result as private acceptance evidence | Describe the live fixed-path DNS evidence primitive and post-C13 protected-DNS observer used by C18/C17/public re-observation; keep the bounded-observation/no-authority limits |
 | `combined-operational-c17-held-openvpn-vertical.sh` | `PRIVATE, DEFAULT-DENY`; `NOT imported by any production/public tool` | Describe the live protected-start sequence invoked by the OVPN composition layer, including its intentional admission override and its role as orchestration rather than a durable transaction owner |
+| `combined-operational-c19-protected-openvpn-stop.sh` | `Release-critical disconnect component; NOT imported by a public or host entry`; `No public entry point` | Describe the live durable OVPN-stop/handback transaction invoked through composition and the C19 ownership helpers reused directly by public disconnect/dropout reconciliation; retain the explicit C1-retained/no-release boundary |
+| `combined-operational-c23t-session-finalize.sh` | `PRIVATE / DEFAULT-DENY`; says it has no public/live admission | Describe the live session-finalization state machine reached through composition/public disconnect recovery: reconstruct stopped ownership, safely release guard, delete exact clone, archive/retire journals and resume without blind retry |
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
@@ -1348,6 +1424,16 @@ C15 is used by recovery and disconnect paths, but the module itself deliberately
 
 Future naming should therefore avoid verbs such as `repair`, `rollback`, `restore` or a bare `reconcile` for C15's core functions. Those verbs belong to the public layers that decide what mutation to perform **after** C15 has classified the state. This separation makes the ownership boundary clearer and prevents a read-only witness from sounding like a recovery executor.
 
+### 13.9 C19/C23T source names sit above a persistent finalization protocol
+
+C19 and C23T are especially important examples of the source-name/schema boundary. Their Bash function/module names are ordinary implementation vocabulary and can eventually be renamed with callers. Their persistent same-boot records, however, form an authenticated crash-recovery protocol spanning public disconnect, finalization and archived-session validation.
+
+Current record families include the normal C19 stop record, the truthful already-absent OpenVPN record, C23T guard-release intent, C23T clone-delete intent and C23T archive plan. Their magic strings and fields bind hashes of earlier C1/C7/C13/C19 records, exact clone/NM identity, mutation batches and later intents. C23T's resume logic uses **presence of those records** to decide whether a mutation has never started or has an ambiguous outcome that must not be retried.
+
+Consequently, do not mechanically replace historical labels inside serialized values such as `mvc-c19-openvpn-stop-v1`, `mvc-c24a-openvpn-absent-stop-v1`, `mvc-c23t-release-intent-v1`, `mvc-c23t-clone-delete-intent-v1` or `mvc-c23t-archive-plan-v1`. The same applies to their ordered field names and hash relationships. Any cleanup there is a coordinated schema migration across producers, public disconnect/reconciliation consumers, finalization, archive validation and interrupted-session tests.
+
+The readability refactor should first rename **source concepts around the frozen protocol**: e.g. `ovpn_stop_transaction_*` and `session_finalization_*`. That preserves recovery compatibility while making the implementation understandable.
+
 ## 14. What is deliberately deferred
 
 R1 proposes **no change** to the following:
@@ -1433,6 +1519,9 @@ Prefer verbs whose side effects are clear:
 - `release`
 - `archive`
 - `reconcile`
+- `classify`
+- `resume`
+- `finalize`
 
 Avoid vague development-history verbs such as “stage”, “gate”, “vertical”, or “phase” unless they genuinely describe a runtime concept.
 
@@ -1449,7 +1538,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13 and C15/C16/C17 roles are now semantically mapped; continue with shutdown/finalization and WireGuard-stage boundaries.
+- A1/A2/A3, C2/C3, C4, C5/C6/C7, C8/C14/C9, C11/C18/C13, C15/C16/C17 and C19/C23T roles are now semantically mapped; continue with WireGuard-stage boundaries.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -1507,12 +1596,12 @@ The primary readability problem is systemic but tractable:
 - several current filenames already contain useful semantic tails, so the refactor does not require reinventing every concept;
 - persistent records and recovery schemas must be kept separate from ordinary source-symbol cleanup;
 - the existing deterministic build and structural-equivalence machinery gives unusually strong support for small mechanical refactors;
-- B3 is now understood as a retired historical owned-release stage; C8/C14 are distinguished as credential-metadata versus profile-persistence witnesses, C9 is the guarded bootstrap-to-activation composition, C15 is a read-only C13 transition-state classifier/witness, C16 is bounded post-commit DNS observation, C17 is protected-start orchestration rather than a durable record owner, and surviving B4 maintenance wrappers plus a few other mixed-responsibility families still need caller/dead-code analysis before naming decisions.
+- B3 is now understood as a retired historical owned-release stage; C8/C14 are distinguished as credential-metadata versus profile-persistence witnesses, C9 is the guarded bootstrap-to-activation composition, C15 is a read-only C13 transition-state classifier/witness, C16 is bounded post-commit DNS observation, C17 is protected-start orchestration rather than a durable record owner, C19 is the durable OVPN stop/handback transaction that deliberately retains C1, and C23T is the finalization state machine that releases owned guard state, deletes the exact temporary clone and retires journals without blind retries; surviving B4 maintenance wrappers plus a few other mixed-responsibility families still need caller/dead-code analysis before naming decisions.
 
 The safest next step is **discussion of this inventory and the proposed semantic vocabulary**. No production rename should begin until the stage names and ambiguous subsystem boundaries are agreed.
 
 ## 19. Suggested commit message for this checkpoint
 
 ```text
-docs: map runtime stages and semantic naming model
+docs: clarify C19 C23T shutdown and finalization roles
 ```
