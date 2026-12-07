@@ -104,10 +104,16 @@ read-only session/profile preflight
 host guard plan + owned guard transaction
         |
         v
-create temporary OVPN clone
+capture and verify stable saved OVPN source settings
         |
         v
-harden and authenticate prepared clone
+create NM-native temporary OVPN clone
+        |
+        v
+harden temporary OVPN profile + verify exact non-secret settings
+        |
+        v
+publish prepared source/clone identity + settings fingerprints
         |
         v
 bind guard/profile/endpoint identity
@@ -146,8 +152,8 @@ OVPN protected session active
 The historical stage sequence implementing this is not numerically linear. The main live composition is approximately:
 
 ```text
-B1/B2 -> A1/A2/A3 -> C2/C1 -> C8/C14 -> C7(C5+C6)
-      -> C11 -> C18 -> C13 -> C16 -> protected OVPN
+B1/B2 -> A3(A1 -> A2, with C2 guard witnesses) -> C2 endpoint binding -> C1
+      -> C8/C14 -> C7(C5+C6) -> C11 -> C18 -> C13 -> C16 -> protected OVPN
 ```
 
 with `C3`, `C9`, and `C17` acting as composition/orchestration layers around those lower-level operations.
@@ -303,9 +309,9 @@ This table includes both current runtime stages and historical stages that still
 
 | Historical ID | Current responsibility | When used | Main module | Candidate semantic concept |
 |---|---|---|---|---|
-| A1 | Create an NM-native unsaved temporary OpenVPN clone | Protected OVPN preparation | `combined-operational-ovpn-native-clone-adapter.sh` | `ovpn_temporary_clone` |
-| A2 | Harden/read back the temporary OVPN derivative and bind it to source evidence | After A1, before activation | `combined-operational-ovpn-temporary-harden.sh` | `ovpn_clone_hardening` |
-| A3 | Compose A1+A2 while the host guard/identity evidence remains valid | Guarded OVPN preparation | `combined-operational-ovpn-guarded-prepare.sh` | `ovpn_profile_preparation` |
+| A1 | Create one NM-native unsaved temporary OpenVPN clone under an already-attested guard; publish pre-write/name and post-write/UUID ownership hooks when the public composition overrides them | Inner mutation inside A3 profile preparation | `combined-operational-ovpn-native-clone-adapter.sh` | `ovpn_temporary_clone_creation` |
+| A2 | Harden the temporary clone to the exact selected OVPN derivative and verify two fresh typed non-secret readbacks for parity/stability | Inner verification/mutation inside A3 after A1 | `combined-operational-ovpn-temporary-harden.sh` | `ovpn_temporary_profile_hardening` |
+| A3 | Own the guarded OVPN profile-preparation transaction: capture/stabilize the saved source, invoke A1 then A2, fingerprint source+derivative settings, publish prepared UUID/hash identity, and destroy sensitive scratch evidence | Called by C3 while the B2 lock/guard remains held | `combined-operational-ovpn-guarded-prepare.sh` | `ovpn_profile_preparation` |
 | B1 | Read-only construction/validation of the protected host-guard plan | Before owned guard installation | `combined-operational-host-guard-plan.sh` | `host_guard_plan` |
 | B2 | Install, attest, reopen and close the owned protected host-guard transaction and lock | Protected lifecycle foundation | `combined-operational-host-guard-transaction.sh` | `host_guard_transaction` |
 | B3 | **Historical/retired:** authenticated owned host-guard disarm/release plus runtime retirement | Former normal maintenance release path; implementation and dedicated tests were later removed | **No current implementation**; historical `combined-operational-host-guard-release.sh` | **Do not create a replacement production stage name unless a live dependency is found** |
@@ -336,7 +342,60 @@ This table includes both current runtime stages and historical stages that still
 
 The current production source does not contain one active implementation for every integer between these labels. For example, there is no C10 or C12 module in the release manifest. The future semantic model should not preserve artificial gaps or numbering simply to mirror historical development.
 
-### 6.2 Historical B3/B4 clarification
+### 6.2 A1/A2/A3 clarification
+
+The current source and historical integration evidence make the A-family relationship clearer than the original R1 table suggested. These are **live production preparation components**, not dormant release experiments. Their current headers still contain old statements such as “not wired”, “unreachable”, or “no public controller integration”; those statements describe an earlier development state and now contradict the production composition.
+
+The semantic relationship is:
+
+```text
+A3  guarded OVPN profile preparation / evidence owner
+ |
+ +-- verify stable saved OVPN source settings and NM identity
+ |
+ +-- A1: create exactly one guarded temporary NM-native clone
+ |       +-- optional public pre-write ownership intent
+ |       `-- optional public source/name/UUID identity binding
+ |
+ +-- build the expected selected derivative
+ |
+ +-- A2: harden the temporary clone
+ |       +-- select one remote and disable remote-random
+ |       +-- bind the intended tun device and DNS priorities
+ |       `-- independently read back and verify exact non-secret settings twice
+ |
+ +-- fingerprint source and hardened derivative settings
+ +-- publish prepared source UUID, clone UUID and both fingerprints
+ `-- destroy private typed-settings scratch evidence
+```
+
+A1 and A2 are therefore best understood as **inner primitives of A3**, not as three equivalent top-level lifecycle stages. C3 owns the surrounding B2-held preparation transaction. A3 repeatedly reuses C2's guard witness while it works; after A3 succeeds, C3 uses C2 again to re-read and bind the prepared source/clone, selected endpoint and physical route before performing the C1 firewall transition.
+
+A1 also has an important crash-ownership role that is easy to miss from the filename alone. Its default pre-clone and post-clone hooks are no-ops, but the public composition overrides them so a unique clone name is durably journalled before the first NetworkManager clone write and the returned clone UUID is durably bound before A2 renames/hardens the clone. Historical C23BF Stage 7 records that this boundary was introduced specifically so pre-C7 failures could be reconciled without guessing clone ownership.
+
+A2 does **not** authenticate credentials or create activation authority. Its responsibility is narrower: make one temporary NetworkManager modification and prove the resulting non-secret typed settings match the expected derivative twice, allowing only validated runtime timestamp variation. A3 similarly grants no activation/recovery/guard-release authority; its successful product is immutable prepared-profile identity evidence for later C2/C5/C7 checks.
+
+Provisional naming direction:
+
+| Current symbol / module concept | Semantic responsibility | Candidate direction |
+|---|---|---|
+| `A1` | Guarded creation of one temporary NM-native OVPN clone | `ovpn_temporary_clone_creation` |
+| `mvc24ga_clone_temporary_once` | Perform that one-shot clone mutation | `ovpn_temporary_clone_create_once` |
+| `mvc24ga_preclone_intent_hook` | Persist ownership intent before the NM write | `ovpn_clone_prewrite_intent_hook` |
+| `mvc24ga_postclone_identity_hook` | Bind source/name/UUID after NM returns identity | `ovpn_clone_identity_binding_hook` |
+| `A2` | Harden and independently verify the temporary OVPN profile | `ovpn_temporary_profile_hardening` |
+| `mvc24ga2_harden_once` | Perform the one-shot hardening/readback contract | `ovpn_temporary_profile_harden_once` |
+| `A3` | Compose guarded source capture, clone creation, hardening and identity publication | `ovpn_profile_preparation` |
+| `mvc24ga3_prepare_once` | Execute the complete one-shot preparation | `ovpn_profile_prepare_once` |
+| `mvc24ga3_capture_source` | Capture typed settings for the saved source profile | `ovpn_source_profile_capture` |
+| `mvc24ga3_capture_clone` | Capture typed settings for the unsaved temporary profile | `ovpn_temporary_profile_capture` |
+| `mvc24ga3_source_witness` | Re-read and prove the saved source remained identical during preparation | `ovpn_source_profile_stability_witness` |
+
+These names remain discussion candidates. In particular, no uppercase global/state rename is proposed yet; those remain in the later globals phase.
+
+If the current `combined-operational-` filename prefix is retained, the module suffixes could eventually simplify to `ovpn-temporary-clone.sh`, `ovpn-temporary-profile-harden.sh`, and `ovpn-profile-prepare.sh`. That is a later filename decision, not part of this documentation checkpoint.
+
+### 6.3 Historical B3/B4 clarification
 
 Historical `.handoff` evidence resolves the original relationship more precisely:
 
@@ -623,6 +682,9 @@ Examples:
 | `combined-protected-dns.sh` | `DEVELOPMENT COMPONENT ONLY: not wired to a live controller` | Describe current protected endpoint-resolution role |
 | `combined-activation-v2-openvpn-host-dns-evidence.sh` | `OFFLINE / READ ONLY. Not loaded by mvc.` | Describe actual loaded host DNS evidence role |
 | `combined-networkmanager-backend.sh` | `DEVELOPMENT COMPONENT ONLY: Never load/install on production networking.` | Describe current NM backend responsibility and mutation boundaries accurately |
+| `combined-operational-ovpn-native-clone-adapter.sh` | `Not sourced/wired ... UNREACHABLE on a real host` | Describe the live A3 inner clone primitive, its guard/source witnesses, and public preclone ownership hooks |
+| `combined-operational-ovpn-temporary-harden.sh` | `NOT wired to the public controller`; callbacks described as permanent denials | Describe the live A3 inner hardening/readback primitive; callbacks are deliberately overridden by A3 |
+| `combined-operational-ovpn-guarded-prepare.sh` | `No public controller integration`; guard integration described as missing/pending | Describe the current production OVPN preparation transaction and its C2-backed guard witness |
 | `combined-operational-ovpn-remote-candidate-plan.sh` | `Step 2B2C3F5` | Describe current source-list validation/candidate planning |
 | `combined-operational-ovpn-derivative-preview.sh` | `Step 2B2C3F6` | Describe current read-only derivative projection |
 | `combined-operational-preclone-quarantine-offline.sh` | `Agent 4, Step 2B2C3F14` | Describe current nft shape/reference-batch role |
@@ -681,7 +743,17 @@ Historical evidence now establishes that B3 was the normal owned host-guard rele
 
 Before semantic renaming, separate the genuinely live B4-derived admission/safety helpers from dormant install/release/status wrappers. Do not recreate B3 merely to satisfy historical structure, and do not use `B4` as the semantic name for the protected firewall state.
 
-### 13.4 Intentional Bash overrides are architecture, not incidental duplication
+### 13.4 A1/A2/A3 use intentional definition overrides as dependency injection
+
+The A-family is a concrete example of why a semantic rename cannot be performed file-by-file. Seven preparation callbacks are intentionally redefined later in composition order:
+
+- A1 guard/source witnesses are replaced by A3-backed witnesses;
+- A2 guard/source/readback callbacks are replaced by A3-backed implementations;
+- A1 preclone ownership hooks are replaced again by the public connect module.
+
+The final callable owner therefore depends on source order. When this subsystem is eventually renamed, each override chain must move atomically and structural-equivalence tests must continue proving the final owners. The callbacks should retain names that reveal their role as witnesses/hooks rather than being flattened into generic helper names.
+
+### 13.5 Intentional Bash overrides are architecture, not incidental duplication
 
 The structural-equivalence regression records 18 intentional override chains:
 
@@ -708,7 +780,7 @@ mvc24gd4_post_openvpn_cleanup_witness
 
 Any function rename involving these must preserve both the earlier definition(s) and the audited final owner in the same bounded checkpoint. Renaming only one side could silently change which function wins.
 
-### 13.5 Six monolith seam functions are deliberately excluded from the 773-function parity set
+### 13.6 Six monolith seam functions are deliberately excluded from the 773-function parity set
 
 The structural test excludes:
 
@@ -824,7 +896,7 @@ These are **proposals only**, not an approved implementation plan.
 
 ### Candidate R3 — agree and document final semantic stage vocabulary
 
-- Resolve ambiguous candidates such as C2, C4 and C7.
+- A1/A2/A3 roles are now semantically mapped; resolve remaining ambiguous candidates such as C2, C4 and C7.
 - Decide the semantic vocabulary that distinguishes protected-firewall state from host-guard maintenance/admission checks.
 - Decide whether `combined-operational-` remains a useful filename prefix.
 - Classify surviving B4 maintenance wrappers and other dormant surfaces before naming them; B3 is already classified as retired historical architecture.
@@ -838,7 +910,7 @@ Possible small families:
 2. D2 WG profile assessment;
 3. D3 WG parallel planning;
 4. D4 WG parallel live lifecycle;
-5. A1/A2/A3 OVPN profile preparation;
+5. A1/A2/A3 OVPN profile preparation (rename as one override-aware subsystem);
 6. B1/B2 guard plan/transaction;
 7. individual C-stage OVPN families;
 8. public connect/disconnect/reconciliation families;
