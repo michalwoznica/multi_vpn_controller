@@ -12,26 +12,8 @@ fail(){ printf 'FAIL: %s\n' "$1" >&2; F=$((F+1)); }
 RESOURCE=$ROOT/source/nftables/mvc-preclone-quarantine-offline.nft
 PLAN=$ROOT/source/lib/combined-operational-host-guard-plan.sh
 TXN=$ROOT/source/lib/combined-operational-host-guard-transaction.sh
-MANIFEST=$ROOT/source/build/monolith-runtime.manifest
 BUILDER=$ROOT/source/build/build-mvc-monolith.sh
 TEST_UNDERLAY=test-wlan0
-actual=$(sha256sum -- "$RESOURCE" | awk '{print $1}')
-manifest=$(awk -F'|' '$1=="ASSET" && $2=="b4-bootstrap-nft" {print $3}' "$MANIFEST")
-
-if [[ -n $actual && $actual == "$manifest" ]]; then
-  pass 'manifest B4 asset hash matches current nft resource'
-else
-  fail 'manifest B4 asset hash matches current nft resource'
-fi
-
-for f in "$PLAN" "$TXN"; do
-  if grep -Fq "$actual" "$f"; then
-    pass "security pin matches current nft resource in ${f##*/}"
-  else
-    fail "security pin matches current nft resource in ${f##*/}"
-  fi
-done
-
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
 : > "$TMP/batch"
@@ -43,6 +25,16 @@ if mvc24gb1_render "$TEST_UNDERLAY" "$RESOURCE" "$TMP/batch" &&
   pass 'real B1 render accepts current resource and emits nine-rule batch'
 else
   fail 'real B1 render accepts current resource and emits nine-rule batch'
+fi
+
+cp -- "$RESOURCE" "$TMP/tampered-resource.nft"
+printf '%s\n' '# test-only content drift' >> "$TMP/tampered-resource.nft"
+: > "$TMP/tampered-batch"
+chmod 600 "$TMP/tampered-batch"
+if ! mvc24gb1_render "$TEST_UNDERLAY" "$TMP/tampered-resource.nft" "$TMP/tampered-batch"; then
+  pass 'real B1 render rejects modified bootstrap resource content'
+else
+  fail 'real B1 render rejects modified bootstrap resource content'
 fi
 
 # shellcheck disable=SC1090

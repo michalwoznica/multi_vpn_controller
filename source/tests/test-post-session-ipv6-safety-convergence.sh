@@ -100,7 +100,7 @@ else
 fi
 
 if grep -Fq '! cmp -s "$r6" "$dir/routes6.json"' "$ROOT/source/lib/combined-operational-host-guard-transaction.sh" &&
-   grep -Fq 'cmp -s "$scratch/routes6.json" "$dir/routes6.json"' "$ROOT/source/lib/combined-operational-c3-held-lifecycle.sh"; then
+   grep -Fq 'cmp -s "$scratch/routes6.json" "$dir/routes6.json"' "$ROOT/source/lib/ovpn-bootstrap-transaction.sh"; then
   pass 'B2 establishment and protected transition still require exact IPv6 snapshot stability'
 else
   fail 'B2 establishment and protected transition still require exact IPv6 snapshot stability'

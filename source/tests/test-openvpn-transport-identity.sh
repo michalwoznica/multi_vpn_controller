@@ -20,8 +20,8 @@ source "$ROOT/source/lib/combined-routing-guard.sh"
 source "$ROOT/source/lib/combined-operational-ovpn-remote-candidate-plan.sh"
 # shellcheck source=../lib/combined-operational-ovpn-derivative-preview.sh
 source "$ROOT/source/lib/combined-operational-ovpn-derivative-preview.sh"
-# shellcheck source=../lib/combined-operational-c2-identity-binding.sh
-source "$ROOT/source/lib/combined-operational-c2-identity-binding.sh"
+# shellcheck source=../lib/ovpn-preparation-witnesses.sh
+source "$ROOT/source/lib/ovpn-preparation-witnesses.sh"
 # shellcheck source=../lib/combined-operational-c4-local-admission.sh
 source "$ROOT/source/lib/combined-operational-c4-local-admission.sh"
 

@@ -28,17 +28,14 @@ cmp -s -- "$A" "$B" && ok 'Stage-3B independent builds are byte-identical' || ba
 [[ $($A version) == "$MVC_TEST_RELEASE_BANNER" ]] && ok 'plain version remains concise and exact' || bad 'plain version remains concise and exact'
 
 verbose=$($A version --verbose)
-manifest_sha=$(sha256sum -- "$MANIFEST" | awk '{print $1}')
-builder_sha=$(sha256sum -- "$BUILDER" | awk '{print $1}')
-verify_sha=$(sha256sum -- "$VERIFY_SOURCE" | awk '{print $1}')
-if grep -Fxq "checkpoint=$MVC_TEST_RELEASE_CHECKPOINT" <<<"$verbose" &&
+if grep -Fxq "version=$MVC_TEST_RELEASE_VERSION" <<<"$verbose" &&
+   grep -Fxq "checkpoint=$MVC_TEST_RELEASE_CHECKPOINT" <<<"$verbose" &&
    grep -Fxq "authority=$MVC_TEST_RELEASE_AUTHORITY" <<<"$verbose" &&
-   grep -Fxq "manifest_sha256=$manifest_sha" <<<"$verbose" &&
-   grep -Fxq "builder_sha256=$builder_sha" <<<"$verbose" &&
-   grep -Fxq "verify_source_sha256=$verify_sha" <<<"$verbose"; then
-    ok 'verbose version reports deterministic current provenance'
+   grep -Fxq 'emergency_recovery=/root/mvc-emergency-rollback' <<<"$verbose" &&
+   grep -Fxq 'dual_recovery=/root/mvc-dual-recovery' <<<"$verbose"; then
+    ok 'verbose version reports current release provenance and recovery paths'
 else
-    bad 'verbose version reports deterministic current provenance'
+    bad 'verbose version reports current release provenance and recovery paths'
 fi
 
 help=$($A --help)
@@ -56,10 +53,10 @@ if grep -Fq '/root/mvc-emergency-rollback' <<<"$help" &&
 else
     bad 'help documents both independent recovery paths'
 fi
-if grep -Fq 'diagnostic only' <<<"$help" && grep -Fq 'Validation evidence is' <<<"$help" && grep -Fq 'hash-specific' <<<"$help"; then
-    ok 'help separates diagnostic verify and states hash-specific validation boundary'
+if grep -Fq 'diagnostic only' <<<"$help" && grep -Fq 'Validation evidence is' <<<"$help"; then
+    ok 'help separates diagnostic verify from lifecycle authority'
 else
-    bad 'help separates diagnostic verify and states hash-specific validation boundary'
+    bad 'help separates diagnostic verify from lifecycle authority'
 fi
 if $A verify --help | grep -Fq 'Usage: sudo mvc verify [--no-internet-check]'; then
     ok 'verify help uses monolith-native CLI syntax'

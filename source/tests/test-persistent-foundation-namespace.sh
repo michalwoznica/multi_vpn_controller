@@ -78,8 +78,8 @@ if mvc24gb2_records_valid; then fail 'B2 parser rejects retired commit magic'; e
 mv "$b2/commit.good" "$b2/commit-attempt"
 
 # C1/C3 reader: new transition magic accepted and invalid magic rejected.
-source "$ROOT/source/lib/combined-operational-c1-bootstrap-transition.sh"
-source "$ROOT/source/lib/combined-operational-c3-held-lifecycle.sh"
+source "$ROOT/source/lib/ovpn-endpoint-guard-transition.sh"
+source "$ROOT/source/lib/ovpn-bootstrap-transaction.sh"
 c1=$TMP/c1
 mkdir -p "$c1"
 printf 'prepare\n' > "$c1/prepare-intent"

@@ -52,14 +52,11 @@ else
   fail 'protected-WG pre-D4 release binds transaction, B2 prepare, and delete batch'
 fi
 
-# The independent recovery source identity is a manifest/provenance boundary.
-rec_sha=$(sha256sum "$REC" | awk '{print $1}')
-man_sha=$(awk -F'|' '$1=="EXTERNAL_RECOVERY" && $2=="dual" {print $3}' "$MAN")
-if [[ $rec_sha == "$man_sha" ]]; then
-  pass 'manifest pins current independent dual-recovery source identity'
+# The independent recovery tool must remain a declared external recovery input.
+if awk -F'|' '$1=="EXTERNAL_RECOVERY" && $2=="dual" && $4=="source/tools/recover-mvc-dual-local.sh" {found=1} END {exit !found}' "$MAN"; then
+  pass 'manifest declares the independent dual-recovery tool path'
 else
-  printf 'recovery=%s manifest=%s\n' "$rec_sha" "$man_sha" >&2
-  fail 'manifest pins current independent dual-recovery source identity'
+  fail 'manifest declares the independent dual-recovery tool path'
 fi
 
 

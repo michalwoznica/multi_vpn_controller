@@ -34,9 +34,9 @@ combined-operational-host-guard-acceptance
 combined-operational-ovpn-native-clone-adapter
 combined-operational-ovpn-temporary-harden
 combined-operational-ovpn-guarded-prepare
-combined-operational-c1-bootstrap-transition
-combined-operational-c2-identity-binding
-combined-operational-c3-held-lifecycle
+ovpn-endpoint-guard-transition
+ovpn-preparation-witnesses
+ovpn-bootstrap-transaction
 combined-operational-c5-openvpn-activation
 combined-operational-c6-active-tunnel-observation
 combined-operational-c7-sameboot-activation-reconciliation

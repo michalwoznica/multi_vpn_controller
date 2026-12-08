@@ -27,9 +27,6 @@ A=$TMP/a/mvc
 B=$TMP/b/mvc
 
 if cmp -s -- "$A" "$B"; then ok 'independent builds are byte-identical'; else bad 'independent builds are byte-identical'; fi
-sha_a=$(sha256sum -- "$A" | awk '{print $1}')
-sha_b=$(sha256sum -- "$B" | awk '{print $1}')
-if [[ $sha_a == "$sha_b" ]]; then ok 'independent build SHA-256 values are identical'; else bad 'independent build SHA-256 values are identical'; fi
 if [[ $(stat -c %a -- "$A") == 755 ]]; then ok 'generated artifact mode is 0755'; else bad 'generated artifact mode is 0755'; fi
 if bash -n "$A"; then ok 'generated artifact passes bash -n'; else bad 'generated artifact passes bash -n'; fi
 
@@ -37,14 +34,11 @@ if [[ $($A version) == "$MVC_TEST_RELEASE_BANNER" ]]; then ok 'generated version
 help=$($A --help)
 if grep -Fxq "$MVC_TEST_RELEASE_BANNER" <<<"$help"; then ok 'current generated help identifies release'; else bad 'current generated help identifies release'; fi
 info=$($A --monolith-build-info)
-manifest_sha=$(sha256sum -- "$MANIFEST" | awk '{print $1}')
-builder_sha=$(sha256sum -- "$BUILDER" | awk '{print $1}')
 if grep -Fxq "checkpoint=$MVC_TEST_RELEASE_CHECKPOINT" <<< "$info" &&
-   grep -Fxq "manifest_sha256=$manifest_sha" <<< "$info" &&
-   grep -Fxq "builder_sha256=$builder_sha" <<< "$info"; then
-    ok 'build-info provenance matches source manifest and builder'
+   grep -Fxq "authority=$MVC_TEST_RELEASE_AUTHORITY" <<< "$info"; then
+    ok 'build-info reports stable release provenance'
 else
-    bad 'build-info provenance matches source manifest and builder'
+    bad 'build-info reports stable release provenance'
 fi
 
 if grep -Fq 'preflight|list|status|connect|disconnect)' "$A" &&

@@ -19,9 +19,9 @@ MODULE|014|b036f601edf785393c637d68dc528aaf38ba032a85273d6144a282e089446c07|sour
 MODULE|015|df5a4c5a09dfa76323057eb91f2e2eebe514a8196490202b79b2a9fc05c253b9|source/lib/combined-operational-ovpn-native-clone-adapter.sh|ordered-runtime-module
 MODULE|016|c987b0693f2f9e0c1e9294cb132c13ef657bba5d815df5c3cff113e1d956c24e|source/lib/combined-operational-ovpn-temporary-harden.sh|ordered-runtime-module
 MODULE|017|3d58cf0b579a04b0148b6579325310c41060bb231eef800a88b971bc391a6834|source/lib/combined-operational-ovpn-guarded-prepare.sh|ordered-runtime-module
-MODULE|018|8b1a90336a01e61e3d2c5ccdab53e59fd6dbe4f84cb0426c283ead70a275c1dd|source/lib/combined-operational-c1-bootstrap-transition.sh|ordered-runtime-module
-MODULE|019|fa214d7ee3661ebbadeb28f7da579bda3a7bb19bb52fb7910e36d4e6724bb79c|source/lib/combined-operational-c2-identity-binding.sh|ordered-runtime-module
-MODULE|020|6c87b6421a15837280b019a241b98c124c556be3eea2220cdaf00d5f5cd872aa|source/lib/combined-operational-c3-held-lifecycle.sh|ordered-runtime-module
+MODULE|018|8b1a90336a01e61e3d2c5ccdab53e59fd6dbe4f84cb0426c283ead70a275c1dd|source/lib/ovpn-endpoint-guard-transition.sh|ordered-runtime-module
+MODULE|019|fa214d7ee3661ebbadeb28f7da579bda3a7bb19bb52fb7910e36d4e6724bb79c|source/lib/ovpn-preparation-witnesses.sh|ordered-runtime-module
+MODULE|020|6c87b6421a15837280b019a241b98c124c556be3eea2220cdaf00d5f5cd872aa|source/lib/ovpn-bootstrap-transaction.sh|ordered-runtime-module
 MODULE|021|0f8db5056b6d6b888506d88c0a5bf21b600febe777e15625ff2bf24d6e3b2ea9|source/lib/combined-operational-c5-openvpn-activation.sh|ordered-runtime-module
 MODULE|022|dee0e2a007deadc0c6fdc91ac6456c3f01116fa8cc815afb0e65d19abc166268|source/lib/combined-operational-c6-active-tunnel-observation.sh|ordered-runtime-module
 MODULE|023|76ff1cfd101de4c2331b26d02ccd0b9d1d574e5368ff6f411cef61b37c79fb7a|source/lib/combined-operational-c7-sameboot-activation-reconciliation.sh|ordered-runtime-module
@@ -59,4 +59,4 @@ INTEGRATE|verify|85366d00291bd462083438e9a538c684a2ec83724cf8db0cfac5926488da430
 EXTERNAL_RECOVERY|emergency|7084387e7af49168394dfe0cccf4bc987c3ac7fd54a6c39249c39c049015dc39|source/tools/recover-mvc-host-guard-local.sh|installed=/root/mvc-emergency-rollback;remain-independent;main-help-must-document
 EXTERNAL_RECOVERY|dual|211b68fc610ea8e184ab5ee2f0b8a1b7d79c9389323714dceec2a7ccf05f99cc|source/tools/recover-mvc-dual-local.sh|installed=/root/mvc-dual-recovery;remain-independent;main-help-must-document
 EXCLUDE|loader|8c290fb666bac68614e24e1b8db65d3596b436ce0445c0eaa4bb0fcd87828f58|source/lib/combined-controller-wiring.sh|loader-only;must-not-appear-in-monolith-body
-EXCLUDE|loader|c6b44b4fe9ac1f3b86e7216f7adbdbdedfd3b07e36baf3a509d31abc0a7e6001|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body
+EXCLUDE|loader|419d1048c80da3ce04623101952e79899aa224f4d782af32fa1f6f232aecf8b6|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body

@@ -11,9 +11,9 @@ ok(){ printf 'PASS: %s\n' "$1"; PASS=$((PASS+1)); }
 bad(){ printf 'FAIL: %s\n' "$1"; FAIL=$((FAIL+1)); }
 
 # shellcheck disable=SC1090
-source "$SOURCE/lib/combined-operational-c1-bootstrap-transition.sh"
+source "$SOURCE/lib/ovpn-endpoint-guard-transition.sh"
 # shellcheck disable=SC1090
-source "$SOURCE/lib/combined-operational-c3-held-lifecycle.sh"
+source "$SOURCE/lib/ovpn-bootstrap-transaction.sh"
 # shellcheck disable=SC1090
 source "$SOURCE/lib/combined-operational-c11-tunnel-egress-candidate.sh"
 # shellcheck disable=SC1090

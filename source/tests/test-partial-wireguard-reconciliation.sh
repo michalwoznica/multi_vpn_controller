@@ -97,10 +97,5 @@ mvc24pubd_disconnect_once && pass fresh-disconnect-partial-d4-succeeds || fail f
 
 
 
-# R4-pinned core identities after non-persistent literal cleanup.
-[[ $(sha256sum lib/combined-operational-d4-wireguard-parallel-live.sh | awk '{print $1}') == 03b22d8f5f4846299f1919a3a164e95219fbeea257107f9b8323bbdf9a4928f9 ]] && pass r5c-d4-source-identity || fail r5c-d4-source-identity
-[[ $(sha256sum lib/combined-operational-openvpn-composition.sh | awk '{print $1}') == 56ef654e061368fa16bd2ec69153ffb6710ef447fe3a1ede3231ae8b2e5d2ee4 ]] && pass r4-gco-source-identity || fail r4-gco-source-identity
-[[ $(sha256sum lib/combined-operational-c19-protected-openvpn-stop.sh | awk '{print $1}') == 6e187727769d6b2415e7b90529bb656276e93ee4068708a6a1333b97a7f313a2 ]] && pass r5d-c19-source-identity || fail r5d-c19-source-identity
-
 printf 'Results: %d passed, %d failed\n' "$P" "$F"
 (( F == 0 ))

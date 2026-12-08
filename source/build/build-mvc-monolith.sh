@@ -367,7 +367,7 @@ mvc24_build_emit_module() {
     case $rel in
         source/lib/combined-dbus-gdbus-settings.sh|\
         source/lib/combined-operational-host-guard-transaction.sh|\
-        source/lib/combined-operational-c3-held-lifecycle.sh|\
+        source/lib/ovpn-bootstrap-transaction.sh|\
         source/lib/combined-operational-wireguard-protected.sh)
             expected_replacements=1 ;;
     esac
@@ -381,7 +381,7 @@ mvc24_build_emit_module() {
                 line='    base=$(mvc24mon_runtime_asset_path b4-bootstrap-nft) || return 1'
                 replacement_count=$((replacement_count + 1))
                 ;;
-            'source/lib/combined-operational-c3-held-lifecycle.sh|    policy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../nftables" && pwd)/mvc-preclone-quarantine-offline.nft || return 1')
+            'source/lib/ovpn-bootstrap-transaction.sh|    policy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../nftables" && pwd)/mvc-preclone-quarantine-offline.nft || return 1')
                 line='    policy=$(mvc24mon_runtime_asset_path b4-bootstrap-nft) || return 1'
                 replacement_count=$((replacement_count + 1))
                 ;;

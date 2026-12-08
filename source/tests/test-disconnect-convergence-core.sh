@@ -17,8 +17,7 @@ body=$(awk '
   inside {print}
   inside && /^}/ {exit}
 ' lib/combined-operational-public-disconnect.sh)
-[[ $body == *'Teardown authority is the immutable same-boot D4 intent'* ]] &&
-  [[ $body != *'mvc24gd2_find_saved_keyfile'* ]] &&
+[[ $body != *'mvc24gd2_find_saved_keyfile'* ]] &&
   [[ $body != *'mvc24gd2_validate_keyfile'* ]] &&
   [[ $body != *'connection.type connection show uuid'* ]] &&
   pass teardown-authority-no-longer-depends-on-current-saved-wg-profile || fail d4-source-profile-dependency

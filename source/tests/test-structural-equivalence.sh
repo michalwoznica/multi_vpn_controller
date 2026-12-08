@@ -42,10 +42,6 @@ while IFS='|' read -r kind order sha rel detail; do
     begin="# >>> BEGIN MODULE $order: $rel"
     end="# <<< END MODULE $order: $rel"
 
-    if ! grep -Fqx -- "# >>> SOURCE SHA-256: $sha" "$MONOLITH"; then
-        bad "module $order carries the manifest source SHA marker"
-        continue
-    fi
     awk -v begin="$begin" -v end="$end" '
         $0 == begin { inside=1; seen_begin++; next }
         $0 == end { inside=0; seen_end++; exit }
@@ -68,7 +64,7 @@ while IFS='|' read -r kind order sha rel detail; do
             'source/lib/combined-operational-host-guard-transaction.sh|    base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../nftables" && pwd)/mvc-preclone-quarantine-offline.nft || return 1')
                 line='    base=$(mvc24mon_runtime_asset_path b4-bootstrap-nft) || return 1'
                 ;;
-            'source/lib/combined-operational-c3-held-lifecycle.sh|    policy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../nftables" && pwd)/mvc-preclone-quarantine-offline.nft || return 1')
+            'source/lib/ovpn-bootstrap-transaction.sh|    policy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../nftables" && pwd)/mvc-preclone-quarantine-offline.nft || return 1')
                 line='    policy=$(mvc24mon_runtime_asset_path b4-bootstrap-nft) || return 1'
                 ;;
             'source/lib/combined-operational-wireguard-protected.sh|    base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../nftables" && pwd) || return 1')

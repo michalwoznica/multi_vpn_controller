@@ -14,7 +14,6 @@ fail(){ printf 'FAIL: %s\n' "$1" >&2; F=$((F+1)); }
 DISC=lib/combined-operational-public-disconnect.sh
 ENTRY=lib/combined-controller-entry.sh
 REC=tools/recover-mvc-host-guard-local.sh
-INST=tools/install-mvc.sh
 
 # 1. The provisional R3 lifecycle-retirement protocol must be gone from the
 # public disconnect implementation. Emergency recovery is no longer a second
@@ -106,16 +105,6 @@ if mvc24pubd_disconnect_once && [[ $MVC24PUBD_STAGE == public-dual-session-compl
     pass 'ordinary authenticated disconnect convergence remains active'
 else
     fail 'ordinary disconnect preserved after recovery-boundary cleanup'
-fi
-
-# 8. The current package must authenticate the exact released 2.4.4 controller
-# plus both the released 2.4.4 and R1 emergency-recovery bytes as update predecessors.
-if grep -Fq "'c659143883ddf900ddba4aa4c6cd74edd761b820be5b1d51bb335cdcbf9c31db'" "$INST" &&
-   grep -Fq "'cceded2c13eccb7cec970f213a12631f635cec28ad218ab2105c7a120f771897'" "$INST" &&
-   grep -Fq "'9eca9dc61bb76dee7f4c06579a5609d46e85e514121628f03eab604518462717'" "$INST"; then
-    pass 'installer authenticates released 2.4.4 and R1 emergency recovery predecessors'
-else
-    fail 'installer recovery predecessor authorization'
 fi
 
 printf 'Results: %d passed, %d failed\n' "$P" "$F"

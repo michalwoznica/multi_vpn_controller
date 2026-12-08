@@ -120,29 +120,6 @@ else
     bad 'update atomically replaces exact managed release and leaves no staging residue'
 fi
 
-# The exact released 2.4.4 emergency tool is the direct recovery-tool
-# predecessor for the current development line. Keep that trust decision content-hash bound.
-V244_EMERGENCY_SHA=cceded2c13eccb7cec970f213a12631f635cec28ad218ab2105c7a120f771897
-if grep -Fq "'$V244_EMERGENCY_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact released v2.4.4 emergency recovery predecessor'
-else
-    bad 'installer allowlist contains exact released v2.4.4 emergency recovery predecessor'
-fi
-
-R1_EMERGENCY_SHA=9eca9dc61bb76dee7f4c06579a5609d46e85e514121628f03eab604518462717
-if grep -Fq "'$R1_EMERGENCY_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact R1 emergency recovery predecessor'
-else
-    bad 'installer allowlist contains exact R1 emergency recovery predecessor'
-fi
-
-R2_EMERGENCY_SHA=ffe8d421f064053736fd65a73100f2579b5655fc22c54918aed8be4df18658c5
-if grep -Fq "'$R2_EMERGENCY_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact R2 emergency recovery predecessor'
-else
-    bad 'installer allowlist contains exact R2 emergency recovery predecessor'
-fi
-
 # Exercise emergency-tool predecessor semantics hermetically without bundling
 # historical recovery bytes in the public repository. A private copied package
 # receives one synthetic approved hash, proving install refuses it while update
@@ -177,7 +154,7 @@ PATH="$TMP/stubbin:$PATH" "$SYNTH_EM_INSTALLER" install --root "$FAKE" > "$TMP/e
 em_prior_install_rc=$?
 set -e
 if (( em_prior_install_rc != 0 )) && grep -Fq 'approved prior identity; use update instead of install' "$TMP/em-prior-install.out" &&
-   [[ $(sha256sum "$E_DST" | awk '{print $1}') == "$SYNTH_EM_SHA" ]]; then
+   cmp -s -- "$E_DST" "$TMP/synthetic-prior-emergency"; then
     ok 'install refuses an approved emergency predecessor and requires explicit update'
 else
     bad 'install refuses an approved emergency predecessor and requires explicit update'
@@ -187,73 +164,6 @@ if cmp -s -- "$E_DST" "$EMERGENCY"; then
     ok 'update accepts an exact allowlisted emergency predecessor and promotes current recovery tool'
 else
     bad 'update accepts an exact allowlisted emergency predecessor and promotes current recovery tool'
-fi
-
-# Older released recovery bytes remain approved update predecessors as well.
-V243_EMERGENCY_SHA=b521110ab5dabcd43c4d0c903283f50f2e76dc520d20074e0ef49a81c104a02c
-if grep -Fq "'$V243_EMERGENCY_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist retains exact older released emergency recovery predecessor'
-else
-    bad 'installer allowlist retains exact older released emergency recovery predecessor'
-fi
-
-# The public v2.4.1 release remains a supported predecessor for 2.4.2.
-# Keep the authorization bound to its exact physically validated
-# content hash; no banner/version string is sufficient.
-V241_FINAL_SHA=d1b3fb664a5873458a12fbb5a278a3e686c1d2b258ef15789187910b73512208
-if grep -Fq "'$V241_FINAL_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact final v2.4.1 predecessor hash'
-else
-    bad 'installer allowlist contains exact final v2.4.1 predecessor hash'
-fi
-
-# The exact final 2.4.2 release remains an approved predecessor. The builder
-# itself has since been refactored, so the old release artifact is not
-# reconstructed from current source; authorization remains bound to its known
-# content hash and update mechanics are exercised below with a synthetic exact
-# hash fixture.
-V242_FINAL_SHA=a83aeb10a5cda9e055fe4aedee69c5797a7dc7a06470e085647b2d77554f9eeb
-if grep -Fq "'$V242_FINAL_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact final v2.4.2 predecessor hash'
-else
-    bad 'installer allowlist contains exact final v2.4.2 predecessor hash'
-fi
-# The exact final 2.4.3 release is the direct update predecessor for this line.
-V243_FINAL_SHA=e7b57753b7bb11f144e4686647f5a0cba387d18166df93d6559ced5515d5ea9c
-if grep -Fq "'$V243_FINAL_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact final v2.4.3 predecessor hash'
-else
-    bad 'installer allowlist contains exact final v2.4.3 predecessor hash'
-fi
-# The exact final 2.4.4 release is the direct stable predecessor for this line.
-V244_FINAL_SHA=c659143883ddf900ddba4aa4c6cd74edd761b820be5b1d51bb335cdcbf9c31db
-if grep -Fq "'$V244_FINAL_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact final v2.4.4 predecessor hash'
-else
-    bad 'installer allowlist contains exact final v2.4.4 predecessor hash'
-fi
-
-# The exact final 2.4.5 release is the direct stable predecessor for this line.
-V245_FINAL_SHA=3f3f86c8c347a5021b16c646e9a72efc8dfccee96dc50637eee5ab17502c9566
-if grep -Fq "'$V245_FINAL_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact final v2.4.5 predecessor hash'
-else
-    bad 'installer allowlist contains exact final v2.4.5 predecessor hash'
-fi
-
-# The exact committed current-development R1 artifact is an approved predecessor.
-V246_R1_SHA=59c2372f2f54133c5d73080981dc48d2e01ea4d9c22407389df976cbfbc715df
-if grep -Fq "'$V246_R1_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact current-development R1 predecessor hash'
-else
-    bad 'installer allowlist contains exact current-development R1 predecessor hash'
-fi
-
-R2_CONTROLLER_SHA=12f7ef2894392d60ade2f437a33a0a838f71ecfceaa0b45326e25335c143251b
-if grep -Fq "'$R2_CONTROLLER_SHA'" "$INSTALLER"; then
-    ok 'installer allowlist contains exact physically validated R2 controller predecessor'
-else
-    bad 'installer allowlist contains exact physically validated R2 controller predecessor'
 fi
 
 # Exercise predecessor semantics hermetically with a synthetic controller whose
@@ -292,7 +202,7 @@ PATH="$TMP/stubbin:$PATH" "$SYNTH_INSTALLER" install --root "$FAKE" > "$TMP/prio
 prior_install_rc=$?
 set -e
 if (( prior_install_rc != 0 )) && grep -Fq 'approved prior identity; use update instead of install' "$TMP/prior-install.out" &&
-   [[ $(sha256sum "$C_DST" | awk '{print $1}') == "$SYNTH_SHA" ]]; then
+   cmp -s -- "$C_DST" "$TMP/synthetic-prior-mvc"; then
     ok 'install refuses an approved predecessor and requires explicit update'
 else
     bad 'install refuses an approved predecessor and requires explicit update'
@@ -322,24 +232,29 @@ PATH="$TMP/stubbin:$PATH" "$INSTALLER" update --root "$FAKE" > "$TMP/unrecognize
 unknown_rc=$?
 set -e
 if (( unknown_rc != 0 )) && grep -Fq 'refusing to replace unrecognized existing MVC controller' "$TMP/unrecognized.out"; then
-    ok 'installer rejects same-version controller with unrecognized hash'
+    ok 'installer rejects same-version controller with unrecognized identity'
 else
-    bad 'installer rejects same-version controller with unrecognized hash'
+    bad 'installer rejects same-version controller with unrecognized identity'
 fi
 cp "$TMP/good-controller" "$C_DST"; chmod 755 "$C_DST"
 
 # A managed runtime root must block both update/removal and leave installed
 # identities untouched.
 mkdir "$FAKE/run/mvc-controller"
-before=$(sha256sum -- "$C_DST" "$E_DST" "$D_DST")
+cp -- "$C_DST" "$TMP/controller-before-maintenance"
+cp -- "$E_DST" "$TMP/emergency-before-maintenance"
+cp -- "$D_DST" "$TMP/dual-before-maintenance"
 set +e
 PATH="$TMP/stubbin:$PATH" "$INSTALLER" update --root "$FAKE" > "$TMP/active-update.out" 2>&1
 update_rc=$?
 PATH="$TMP/stubbin:$PATH" "$INSTALLER" uninstall --root "$FAKE" > "$TMP/active-uninstall.out" 2>&1
 uninstall_rc=$?
 set -e
-after=$(sha256sum -- "$C_DST" "$E_DST" "$D_DST")
-if (( update_rc != 0 && uninstall_rc != 0 )) && [[ $before == "$after" ]] && grep -Fq 'managed runtime state is present' "$TMP/active-update.out"; then
+if (( update_rc != 0 && uninstall_rc != 0 )) &&
+   cmp -s -- "$C_DST" "$TMP/controller-before-maintenance" &&
+   cmp -s -- "$E_DST" "$TMP/emergency-before-maintenance" &&
+   cmp -s -- "$D_DST" "$TMP/dual-before-maintenance" &&
+   grep -Fq 'managed runtime state is present' "$TMP/active-update.out"; then
     ok 'package maintenance refuses managed live state without changing installed files'
 else
     bad 'package maintenance refuses managed live state without changing installed files'

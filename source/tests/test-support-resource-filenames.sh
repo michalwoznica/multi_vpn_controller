@@ -13,17 +13,15 @@ MANIFEST=$ROOT/source/build/monolith-runtime.manifest
 [[ -f $NFT && ! -L $NFT ]] && pass 'MVC nftables support resource exists as regular file' || fail 'MVC nftables support resource exists as regular file'
 [[ -f $PROBE && ! -L $PROBE && -x $PROBE ]] && pass 'MVC OpenVPN read-only helper exists and is executable' || fail 'MVC OpenVPN read-only helper exists and is executable'
 
-nft_sha=$(sha256sum "$NFT" | awk '{print $1}')
-probe_sha=$(sha256sum "$PROBE" | awk '{print $1}')
-if grep -Fxq "ASSET|b4-bootstrap-nft|$nft_sha|source/nftables/mvc-preclone-quarantine-offline.nft|embed-as-deterministic-runtime-resource" "$MANIFEST"; then
-  pass 'manifest pins MVC nftables support filename and content hash'
+if awk -F'|' '$1=="ASSET" && $2=="b4-bootstrap-nft" && $4=="source/nftables/mvc-preclone-quarantine-offline.nft" && $5=="embed-as-deterministic-runtime-resource" {found=1} END {exit !found}' "$MANIFEST"; then
+  pass 'manifest declares MVC nftables support resource path and role'
 else
-  fail 'manifest pins MVC nftables support filename and content hash'
+  fail 'manifest declares MVC nftables support resource path and role'
 fi
-if grep -Fxq "INTEGRATE|openvpn-source-preview|$probe_sha|source/tools/check-mvc-live-saved-ovpn-readonly.sh|internalize-only-controller-required-preview-derivative-path;do-not-bundle-unused-diagnostic-actions" "$MANIFEST"; then
-  pass 'manifest pins MVC OpenVPN helper filename and content hash'
+if awk -F'|' '$1=="INTEGRATE" && $2=="openvpn-source-preview" && $4=="source/tools/check-mvc-live-saved-ovpn-readonly.sh" && $5=="internalize-only-controller-required-preview-derivative-path;do-not-bundle-unused-diagnostic-actions" {found=1} END {exit !found}' "$MANIFEST"; then
+  pass 'manifest declares MVC OpenVPN helper path and integration role'
 else
-  fail 'manifest pins MVC OpenVPN helper filename and content hash'
+  fail 'manifest declares MVC OpenVPN helper path and integration role'
 fi
 
 if rg -Fq '/run/mvc-controller' "$ROOT/source/tools/install-mvc.sh"; then

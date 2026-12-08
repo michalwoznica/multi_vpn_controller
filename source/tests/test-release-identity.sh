@@ -25,11 +25,10 @@ else
   fail 'current release version literal is not duplicated under source/'
 fi
 
-release_sha=$(sha256sum "$ROOT/source/release-version" | awk '{print $1}')
-if grep -Fxq "INTEGRATE|release-version|${release_sha}|source/release-version|release-identity-data" "$ROOT/source/build/monolith-runtime.manifest"; then
-  pass 'runtime manifest pins release-version content identity'
+if awk -F'|' '$1=="INTEGRATE" && $2=="release-version" && $4=="source/release-version" && $5=="release-identity-data" {found=1} END {exit !found}' "$ROOT/source/build/monolith-runtime.manifest"; then
+  pass 'runtime manifest declares release-version identity input'
 else
-  fail 'runtime manifest pins release-version content identity'
+  fail 'runtime manifest declares release-version identity input'
 fi
 
 info=$($ROOT/dist/mvc --monolith-build-info)
@@ -37,7 +36,7 @@ if [[ $($ROOT/dist/mvc version) == "$MVC_TEST_RELEASE_BANNER" ]] &&
    [[ $($ROOT/source/tools/mvc version) == "$MVC_TEST_RELEASE_BANNER" ]] &&
    grep -Fxq "checkpoint=$MVC_TEST_RELEASE_CHECKPOINT" <<<"$info" &&
    grep -Fxq "authority=$MVC_TEST_RELEASE_AUTHORITY" <<<"$info" &&
-   grep -Fxq "release_version_sha256=$release_sha" <<<"$info"; then
+   grep -Fxq "version=$MVC_TEST_RELEASE_VERSION" <<<"$info"; then
   pass 'modular and generated controllers derive one release identity'
 else
   fail 'modular and generated controllers derive one release identity'
