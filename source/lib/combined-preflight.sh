@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x Phase C: read-only preflight helpers.
-# NO kernel mutations, no profile modifications, no credentials printed.
-# Source lib/dual-session.sh first.
+# Multi VPN Controller: shared read-only network/profile preflight helpers.
+# Validate WireGuard AllowedIPs, physical IPv4 route shape and related policy
+# snapshots without kernel mutation, profile modification or credential output.
+# Source lib/dual-session.sh first for the shared parser and IPv4 primitives.
 mvc24c_error() { printf 'MVC combined preflight: %s\n' "$*" >&2; return 1; }
 
 mvc24c_ip_number() {

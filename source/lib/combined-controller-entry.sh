@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x: public dispatcher (legacy internal namespace retained).
-# Public v2.4.0 compatibility dispatcher. Combined, OpenVPN-only and standalone
-# protected WireGuard are admitted through separately authenticated coordinators.
-# WireGuard-only --split is admitted through its standalone compatibility coordinator.
+# Multi VPN Controller: public CLI dispatch plus runtime-root integrity helpers.
+# Dispatch version/preflight/list/status/connect/disconnect into the authenticated
+# public coordinators for OpenVPN, protected WireGuard, split WireGuard and combined
+# sessions. Runtime-root witnesses remain in this module pending a later structural
+# split even though they are also consumed outside CLI dispatch.
+# Legacy internal identifiers are retained until the semantic naming phase.
 
 mvc24e_error() { printf 'Multi VPN Controller: %s\n' "$*" >&2; }
 
-# This constant must only be changed when the connection and disconnection
-# paths have had full activation/rollback and real-network validation. No
-# environment variable, command-line flag or journal may override this gate.
+# Dormant compatibility/readiness stub. Modular wiring still requires this
+# symbol to exist, but current runtime code does not call it and it always denies.
 mvc24e_operational_ready() { return 1; }
 
-# The older broad operational gate remains deliberately off. Live authority is
-# narrower: only the exact dispatcher call frame can admit the public live
-# coordinators. An environment variable alone cannot satisfy this witness
-# because dispatch shadows it with a local value and the direct caller must be
-# mvc24e_dispatch.
+# Dispatcher-local live-call witness. Only the exact direct call frame from
+# mvc24e_dispatch can enter a mutation-capable public coordinator: dispatch
+# shadows the context with a local value, so an environment variable alone
+# cannot satisfy this witness. Session/state authentication remains the
+# responsibility of the downstream coordinator.
 mvc24e_c23aw_live_ready() {
     (( $# == 0 )) || return 1
     [[ ${MVC24E_DISPATCH_CONTEXT:-} == c23aw-explicit-combined-live &&
@@ -46,7 +47,7 @@ mvc24e_dispatch() {
             printf 'Multi VPN Controller %s\n' "$MVC24_RELEASE_VERSION"
             ;;
         preflight)
-            # Explicit read-only admission verb; v2.3.0 is not involved.
+            # Explicit read-only admission verb; no live authority is created.
             (( EUID == 0 )) || { mvc24e_error 'Run preflight with sudo.'; return 1; }
             if (( $# == 2 )); then
                 local single_kind
@@ -229,10 +230,11 @@ mvc24e_dispatch() {
     esac
 }
 
-# Strict, read-only /run boundary. For testing, caller supplies its
-# own uid and stubs the fs-type accessor; the production wrapper uses uid 0.
-# The future live controller must validate this under the process lock BEFORE
-# creating session data. This routine NEVER creates a directory or file.
+# Shared read-only runtime-root integrity witnesses. Although defined beside
+# CLI dispatch, the production-root witness is also consumed by session-underlay
+# binding. The generic validator accepts an expected uid for controlled tests;
+# the production wrapper requires uid 0. These helpers never create or modify
+# runtime directories or files.
 mvc24e_fs_type() { stat -f -c %T -- "$1"; }
 mvc24e_runtime_root_valid() {
     (( $# == 2 )) || return 1
