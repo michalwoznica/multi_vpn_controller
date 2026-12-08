@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# C18: PRIVATE, read-only DNS evidence BEFORE the C13 tunnel-OUTPUT permit.
-# Requires held C1 endpoint-only quarantine, C9/C7/C11, and C16 fixed-path
-# host DNS reader. C1 blocks ordinary OUTPUT throughout this verification.
-# Recheck once AFTER C13 records its immutable intent and IMMEDIATELY before
-# nft --file. No DNS/NM/firewall writes and no authority granted.
+# Read-only protected-OUTPUT precommit witness.
+# While the authenticated endpoint-only guard remains held, capture stable
+# NetworkManager, kernel-route and host-DNS evidence for the active OpenVPN
+# tunnel and prospective OUTPUT policy. After the durable transition intent is
+# sealed, recheck the same evidence immediately before the single nft commit.
+# This module performs no DNS, NetworkManager or firewall writes and grants no authority.
 
 mvc24gc18_reset() {
     MVC24GC18_STAGE=unverified-precommit-dns
@@ -89,8 +90,9 @@ mvc24gc18_precommit_locked() {
     MVC24GC18_AUTHORITY=none
 }
 
-# Called after C13 intent is sealed; a failure leaves its uncertain-attempt
-# record behind even if nft has not run. NO retries or disarm on failure.
+# Called after the durable OUTPUT-transition intent is sealed. A failure
+# leaves that uncertain-attempt record behind even if nft has not run; there is
+# no retry or guard release on failure.
 mvc24gc18_recheck_locked() {
     (( $# == 0 )) || return 1
     MVC24GC18_RECHECK_FAILURE=none

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Gate C13: PRIVATE / DEFAULT-DENY journalled atomic C11 OUTPUT transition.
-# NOT imported by any host/public entrypoint. Requires C1-C11, B2, C7,
-# C16 fixed-path DNS reader and C18 precommit DNS verification.
-# Even a verified C13 kernel change is NOT DNS, remote authentication,
-# prompt-free credential, FORWARD or application-traffic authorisation.
-# No automatic retry, no rollback that could remove the restrictive guard.
+# Durable protected-OpenVPN OUTPUT-transition transaction.
+# Invoked by the protected-start sequence after guarded OpenVPN activation. Its
+# local admission witness is deny-by-default and is replaced only by composition
+# authority for the authenticated start state while the host-guard lock is held.
+# It binds the prospective OUTPUT policy, activation/guard records and precommit
+# DNS/route evidence to immutable intent before one atomic nftables commit.
+# Even a verified kernel change is not proof of DNS correctness, peer identity,
+# prompt-free credentials, FORWARD safety or application-traffic authority.
+# There is no automatic retry and no rollback that could remove the restrictive guard.
 
 mvc24gc13_reset() {
     MVC24GC13_ATTEMPTED=no
@@ -24,9 +27,9 @@ mvc24gc13_authorize_secret_export() { return 1; }
 mvc24gc13_runtime() { printf '%s\n' /run/mvc-output-transition; }
 mvc24gc13_sha_valid() { (( $# == 1 )) && [[ $1 =~ ^[a-f0-9]{64}$ ]]; }
 
-# Stage-9 diagnostic evidence is deliberately OUTSIDE every lifecycle root.
+# Failure diagnostic evidence is deliberately outside every lifecycle root.
 # Nothing in admission, cleanup, recovery or disconnect reads this directory.
-# A record may explain a failed C13 attempt, but can never grant authority.
+# A record may explain a failed OUTPUT-transition attempt but can never grant authority.
 mvc24gc13_diagnostic_root() { printf '%s\n' /run/mvc-diagnostics; }
 
 mvc24gc13_diag_hash_value() {
@@ -101,8 +104,9 @@ mvc24gc13_hash_file() {
 }
 
 # Immutable intent is stamped before nft --file, not after. The explicit
-# C7/C1 digests and same-boot namespaces prevent attributing an old intent
-# to a new transaction. This is an ambiguity record, never a grant.
+# activation-attempt and endpoint-guard-transition digests plus same-boot
+# namespaces prevent attributing an old intent to a new transaction. This is
+# an ambiguity record, never a grant.
 mvc24gc13_intent_valid() {
     (( $# == 0 )) || return 1
     local dir boot userns netns mntns c7 c1 candidate
@@ -207,9 +211,10 @@ mvc24gc13_observe_postcommit() {
       mvc24gc13_intent_valid && mvc24gb2_lock_valid
 }
 
-# Deliberately UNREACHABLE on physical hosts: admission witness always
-# returns 1 unless replaced in an isolated unit test. Do not unlock until
-# secret custody, prompt controls, DNS and recovery are independently proven.
+# The local admission witness is intentionally deny-by-default. Production
+# OpenVPN composition replaces it only inside the authenticated protected-start
+# sequence while the owned host-guard lock is still valid; direct callers gain
+# no mutation authority from this function alone.
 mvc24gc13_execute_once() {
     (( $# == 0 )) || return 1
     [[ ${MVC24GC13_ATTEMPTED:-no} == no ]] || return 1

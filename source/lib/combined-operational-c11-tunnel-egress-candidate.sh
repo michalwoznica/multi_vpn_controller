@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Gate C11: PRIVATE / NON-ADMITTING candidate for a single atomic C1 ->
-# IPv4 tunnel-OUTPUT rule change. Pure construction and read-only verification.
-# This file NEVER calls nft to commit; it has no host/production entry point.
-# Forward, bridge and netdev protections stay unchanged; IPv6 is not admitted.
-# DNS correctness, remote peer authenticity and teardown are NOT proven here.
+# Prospective protected-OpenVPN OUTPUT policy planner.
+# Builds and read-only verifies the single atomic nftables batch that preserves
+# loopback, DHCP and the pinned OpenVPN transport while adding only the observed
+# tunnel/source IPv4 OUTPUT allowance. The output-transition transaction owns
+# any commit; this module grants no traffic, cleanup or recovery authority.
+# FORWARD, bridge and netdev protections remain unchanged and IPv6 stays blocked.
+# DNS correctness, remote peer authenticity and teardown are not proven here.
 
 mvc24gc11_reset() {
     MVC24GC11_STAGE=unverified
@@ -19,10 +21,10 @@ mvc24gc11_authorize_disarm() { return 1; }
 mvc24gc11_authorize_retry() { return 1; }
 mvc24gc11_authorize_secret_export() { return 1; }
 
-# B1 deliberately rejects tun*/wg* as PHYSICAL underlays. C11 must not
-# reuse that validator for the tunnel: doing so rejects every tun* candidate.
-# Keep both roles independently constrained; only the tunnel may use this
-# prefix, and only a kernel-valid, literal interface name is accepted.
+# The physical-underlay validator deliberately rejects tun*/wg*. Do not
+# reuse it for the observed VPN tunnel: doing so would reject every tun*
+# candidate. Keep the underlay and tunnel roles independently constrained;
+# only the tunnel may use this prefix, and only a kernel-valid literal name.
 mvc24gc11_valid_tunnel_ifname() {
     (( $# == 1 )) || return 1
     local tunnel=$1
@@ -56,10 +58,10 @@ mvc24gc11_write_candidate() {
     } > "$out"
 }
 
-# Prospective *post-commit* nft JSON, NOT permission to commit. Reject any
+# Prospective *post-commit* nft JSON, not permission to commit. Reject any
 # extra or changed owned rules, including permissive FORWARD, bridge, netdev,
 # IPv6 and physical-interface exceptions. Numeric EtherType ARP compatibility
-# is identical to kernel-confirmed C1 (symbolic, 2054, byte-swapped 1544).
+# matches the authenticated endpoint-only guard (symbolic, 2054, byte-swapped 1544).
 mvc24gc11_postshape_observation() {
     (( $# == 8 )) || return 1
     local file=$1 underlay=$2 source=$3 remote=$4 port=$5 proto=$6 tunnel=$7 tun_source=$8
@@ -136,9 +138,10 @@ mvc24gc11_postshape_observation() {
     ' "$file" >/dev/null 2>&1
 }
 
-# Source the C9/C7/C6/C5 libraries first. This bridge generates only a
-# *prospective* nft batch. Even a successful positive candidate cannot be
-# installed: commit/traffic witnesses always deny; no nft writer is present.
+# Called after guarded OpenVPN activation has produced stable NetworkManager
+# and kernel-route observations. This bridge generates only the prospective nft
+# batch consumed by the output-transition transaction. It cannot install the
+# batch itself: commit and traffic witnesses remain deny-by-default here.
 mvc24gc11_candidate_after_c9() {
     (( $# == 1 )) || return 1
     local out=$1 nm1 nm2 route1 route2 underlay source tunnel tun_source
