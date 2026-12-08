@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# C23R/C23U — explicit PRIVATE OpenVPN-only composition spine.
+# Shared OpenVPN lifecycle composition spine.
 #
-# Source this file LAST after the reviewed composition manifest. It is NOT
-# imported by the public vpn CLI. Default state is deny. C23U adds one private
-# local-console live mode whose admission witness is supplied by the dedicated
-# C23U private driver; the original offline-integration mode remains available
-# only to hermetic tests whose external effects are mocked.
+# Loaded after the lower-level OpenVPN lifecycle modules and before the later
+# public CONNECT/DISCONNECT modules. This file establishes the base admission
+# bindings and start/stop/finalization sequencing used by both modular and
+# generated runtime composition. Its local authority is deny-by-default; later
+# public modules intentionally extend aggregate authority through source-order
+# overrides while reusing these same lifecycle entrypoints.
 #
-# This module intentionally owns the final admission bindings for the real
-# C3/C5/C7/C9/C13/C17/C19 gates. That makes admission composition inspectable
-# rather than an accidental consequence of unrelated unit-test source order.
+# The module also retains two non-public admission surfaces: a hermetic
+# offline-integration mode for tests whose external mutating effects are
+# substituted, and a local private-live mode that requires an externally
+# supplied admission witness.
+#
+# This module intentionally owns the base admission bindings for guarded profile
+# bootstrap, NetworkManager activation, protected-output transition, protected
+# start, OpenVPN stop and session finalization. Keeping those bindings together
+# makes lifecycle authority inspectable rather than accidental source-order
+# fallout.
 #
 # Current lifecycle boundary:
-#   C17: C9 -> C13 -> C16  (protected OpenVPN running observation)
-#   C19: C11-policy -> C1 handback -> NM stop (C1 remains installed)
-#   C23T: owned C1 release -> temporary clone deletion -> immutable archive
-# The composition remains private and is not imported by the public CLI. C23U
-# may enable one explicitly admitted local-console live process; public authority
-# remains denied.
+#   start: guarded bootstrap/activation -> protected OUTPUT -> DNS observation
+#   stop: protected OUTPUT handback -> endpoint-pinned bootstrap guard -> NM stop
+#   finalize: owned host-guard release -> temporary clone deletion -> archive
 
 mvc24gco_reset() {
     MVC24GCO_MODE=disabled
@@ -48,9 +53,9 @@ mvc24gco_offline_enabled() {
        ${MVC24GCO_AUTHORITY:-none} == none ]]
 }
 
-# Default-deny external live-admission hook. The C23U private driver overrides
-# this one function only when explicitly sourced after the composition. Keeping
-# a local deny stub preserves a closed/offline call graph.
+# Default-deny local/private live-admission hook. The base composition grants no
+# host authority through this seam; any retained private-live caller must supply
+# an explicit witness after this module is loaded.
 mvc24gcu_live_admission_witness() { return 1; }
 
 mvc24gco_enable_private_live() {
@@ -77,11 +82,11 @@ mvc24gco_enabled() {
     mvc24gco_offline_enabled || mvc24gco_private_live_enabled
 }
 
-# --- Explicit final admission ownership -----------------------------------
-# These names deliberately replace the default-deny witnesses defined by the
-# individual gate modules. They remain deny unless the composition is enabled
-# either by the hermetic harness or by the C23U local-console driver and the
-# exact parent-stage transition matches.
+# --- Base OpenVPN admission bindings --------------------------------------
+# These functions deliberately replace the lower-level default-deny witnesses.
+# They admit only when aggregate composition authority is enabled and the exact
+# parent lifecycle state matches. Later public modules extend the aggregate
+# authority predicate without replacing these state-local checks.
 
 mvc24gc17_admission_witness() {
     (( $# == 0 )) || return 1
@@ -154,9 +159,10 @@ mvc24gc23t_admission_witness() {
     return 0
 }
 
-# --- Real-gate composition entrypoints -----------------------------------
-# No C9/C13/C17/C19 stage is stubbed here. Hermetic tests substitute only
-# external effects beneath these real gates; C23U invokes the same functions.
+# --- OpenVPN lifecycle composition entrypoints ----------------------------
+# These entrypoints execute the real lower-level lifecycle functions. Hermetic
+# tests substitute only external effects beneath them; public CONNECT/DISCONNECT
+# reuse the same functions after extending aggregate authority.
 
 mvc24gco_start_once() {
     (( $# == 2 )) || return 1
@@ -215,10 +221,11 @@ mvc24gco_complete_once() {
 }
 
 
-# Fresh-process continuation for the narrower boundary where C19 completed and
-# retained C1, but the original process ended before C23T published any
-# completion intent. C23T itself reconstructs and validates C19/C7/C1 before
-# issuing the first release intent; this is continuation, not mutation retry.
+# Fresh-process continuation after OpenVPN stop completed and retained the
+# endpoint-pinned bootstrap guard, but the original process ended before session
+# finalization published any completion intent. The finalizer reconstructs and
+# authenticates the retained stop/activation/guard state before issuing the first
+# release intent; this is continuation, not mutation retry.
 mvc24gco_resume_completion_once() {
     (( $# == 0 )) || return 1
     mvc24gco_enabled || return 1
@@ -232,8 +239,8 @@ mvc24gco_resume_completion_once() {
     return 0
 }
 
-# Fresh-process completion recovery after C23T has already published its fixed
-# completion runtime. No start/stop stage is reissued here.
+# Fresh-process completion recovery after session finalization has already
+# published its fixed completion runtime. No start/stop lifecycle is reissued.
 mvc24gco_reconcile_completion_once() {
     (( $# == 0 )) || return 1
     mvc24gco_enabled || return 1
@@ -244,8 +251,10 @@ mvc24gco_reconcile_completion_once() {
     return 0
 }
 
-# Public authority remains impossible from this module. Private live authority
-# is admitted only through mvc24gco_enable_private_live + the C23U witness.
+# This module does not grant public command authority by itself. Its local
+# live-host helper admits only the retained private-live mode; later public
+# composition extends aggregate admission through source-order overrides while
+# these explicit public/cleanup/disarm/secret-export authorizers remain denied.
 mvc24gco_authorize_live_host() { mvc24gco_private_live_enabled; }
 mvc24gco_authorize_public_activation() { return 1; }
 mvc24gco_authorize_public_release() { return 1; }
