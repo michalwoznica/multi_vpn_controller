@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# C23BL Stage 3 — standalone WireGuard split-mode compatibility lifecycle.
-#
-# Split mode intentionally installs NO B2/B4 kill switch. The selected saved
-# WireGuard profile is cloned to the same pinned temporary vpnks-wg identity
-# used by D4, its peer endpoint is pinned over the physical underlay by the
-# owned proto-186 /32 route, and only the profile-derived private AllowedIPs
-# route through vpnks-wg. Ordinary IPv4 Internet remains on the physical
-# underlay. The saved profile semantics already reject DNS settings and /0
-# AllowedIPs, so split activation must not take over DNS or the default route.
+# Standalone WireGuard split-mode lifecycle plus the current public split-WG
+# CONNECT coordinator. Split mode intentionally installs no host kill switch.
+# The selected saved profile is cloned to the shared pinned temporary vpnks-wg
+# identity, its peer endpoint is pinned over the physical underlay by the owned
+# proto-186 /32 route, and only profile-derived private AllowedIPs route through
+# vpnks-wg. Ordinary IPv4 Internet remains on the physical underlay; saved-profile
+# semantics reject DNS settings and /0 AllowedIPs, so split activation must not
+# take over DNS or the default route.
 #
 # Durable authority is same-boot only: the public transaction identifies
-# wireguard-split mode and /run/mvc-wireguard/intent binds the exact saved
-# profile hash, temporary UUID, endpoint, underlay and AllowedIPs. A dedicated
-# split.lock in the public-session root serializes connect/disconnect without
-# creating the protected-mode B2 controller root.
+# wireguard-split mode and /run/mvc-wireguard/intent binds the exact saved profile
+# hash, temporary UUID, endpoint, underlay and AllowedIPs. A dedicated split.lock
+# serializes connect/disconnect without creating the protected-mode host-guard
+# controller root. Lifecycle helpers below are also consumed by public disconnect.
 
 mvc24gws_reset() {
     MVC24GWS_STAGE=idle
@@ -228,12 +227,11 @@ mvc24gws_prepared_clean_observed() {
     mvc24gws_no_b4_tables
 }
 
-# Split standalone WireGuard teardown uses the same post-session safety policy
-# as the other protected modes.  The original underlay route remains part of
-# connect-time admission/active-state observation, but after authenticated
-# owned-state cleanup it is diagnostic only: networking may have moved to a
-# different interface/gateway, may expose multiple ordinary IPv4 defaults, or
-# may currently be offline.
+# Split-WireGuard teardown uses the shared post-session safety policy. The
+# original underlay route remains part of connect-time admission/active-state
+# observation, but after authenticated owned-state cleanup it is diagnostic only:
+# networking may have moved to a different interface/gateway, may expose multiple
+# ordinary IPv4 defaults, or may currently be offline.
 mvc24gws_final_safety_witness() {
     (( $# == 0 )) || return 1
     local dir
@@ -290,6 +288,10 @@ mvc24gws_stop_once() {
     mvc24gws_retire_runtime_once || return 1
     MVC24GWS_STAGE=wireguard-only-split-complete-sameboot-ready
 }
+# Public split-WireGuard CONNECT coordinator. This session-orchestration seam
+# currently lives in the split lifecycle module but is not a low-level lifecycle
+# primitive; later structural cleanup may move it beside the other public CONNECT
+# coordinators without changing the split-mode lifecycle contract.
 mvc24pubc_connect_wireguard_split_once() {
     (( $# == 1 )) || return 1
     local wg_name=$1

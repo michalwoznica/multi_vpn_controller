@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# C23BD — public same-boot reconciliation helpers for authenticated partial
-# WireGuard startup. This module does not grant authority by itself. Callers
-# must already hold the genuine B2 lock and public connect/disconnect authority,
-# and must reconstruct the immutable D4 intent before using these helpers.
+# Combined-session WireGuard reconciliation for authenticated partial-start and
+# tunnel-dropout states. Despite the broad filename, current production callers
+# are the combined-mode public CONNECT/DISCONNECT paths. This module grants no
+# authority by itself: callers must already hold the genuine host-guard lock and
+# public session authority and must reconstruct the immutable shared WireGuard
+# runtime intent before using these helpers.
 #
-# Safety model mirrors recover-mvc-dual-local.sh:
-#   * inventory exact temporary NM profile/kernel link/endpoint route/keyfile;
-#   * accept only exact C11 or exact atomic parallel guard shape;
-#   * establish exact private unreachable holds before removing WG state;
+# Safety model mirrors the independent dual-session recovery boundary:
+#   * inventory the exact temporary NM profile/kernel link/endpoint route/keyfile;
+#   * accept only the exact protected-OpenVPN or atomic parallel guard shape;
+#   * establish exact private unreachable holds before removing WireGuard state;
 #   * never retry an ambiguous NM/nft/ip mutation;
-#   * restore exact C11 before deleting the endpoint route/profile;
-#   * leave D4's existing post-OpenVPN hold-release machinery authoritative.
+#   * restore the exact protected-OpenVPN guard before deleting route/profile;
+#   * leave combined-WireGuard post-OpenVPN hold release to its lifecycle owner.
 
 mvc24pubr_reset() {
     MVC24PUBR_STAGE=idle
@@ -221,10 +223,11 @@ mvc24pubr_inventory_all() {
 }
 
 
-# Public-disconnect OpenVPN convergence variant.  Unlike the older partial-D4
-# helper, this does not require OpenVPN's historical default route to remain
-# healthy.  It only converges authenticated WG residue to exact C11 + full
-# private holds so the separately authenticated OpenVPN clone can be stopped.
+# Public-DISCONNECT OpenVPN-convergence variant. Unlike startup-partial
+# reconciliation, this does not require OpenVPN's historical default route to
+# remain healthy. It converges authenticated WG residue to the exact protected-
+# OpenVPN guard plus full private holds so the independently authenticated
+# OpenVPN clone can be stopped.
 mvc24pubr_reconcile_d4_to_c11_hold_openvpn_convergence() {
     (( $# == 0 )) || return 1
     MVC24PUBR_STAGE=inventory-openvpn-convergence-wireguard
@@ -272,12 +275,12 @@ mvc24pubr_reconcile_d4_to_c11_hold_openvpn_convergence() {
     MVC24PUBR_STAGE=openvpn-convergence-wireguard-reconciled-c11-private-hold
 }
 
-# v2.4.1 C24A Stage 2: classify only the inverse post-publication dropout
-# where OpenVPN has already been rehydrated as healthy by the public disconnect
-# coordinator but the exact authenticated WG side is no longer active.  Do not
-# turn a generic dual-active observation failure into cleanup authority: require
-# the WG profile/link to be down/absent, no pre-existing private holds, the exact
-# parallel guard, and only owned-or-absent endpoint/keyfile residue.
+# Classify only the authenticated post-publication dropout where OpenVPN has
+# already been re-observed as healthy by public disconnect but the exact WG side
+# is no longer active. Do not turn a generic dual-active observation failure into
+# cleanup authority: require the WG profile/link to be down/absent, no pre-existing
+# private holds, the exact parallel guard, and only owned-or-absent endpoint/keyfile
+# residue.
 mvc24pubr_published_wg_absent_observed() {
     (( $# == 0 )) || return 1
     mvc24pubr_inventory_all || return 1
@@ -290,11 +293,11 @@ mvc24pubr_published_wg_absent_observed() {
 }
 
 # Normalize an authenticated published combined session whose WG side has
-# independently disappeared while OpenVPN remains healthy.  Establish private
-# holds before changing the parallel guard, restore exact C11, retire any exact
-# remaining endpoint/profile/keyfile residue, and end at the same D4 handback
-# state as the ordinary WG-first stop path.  This function is intentionally
-# separate from startup-partial reconciliation so the older admission contract
+# independently disappeared while OpenVPN remains healthy. Establish private
+# holds before changing the parallel guard, restore the exact protected-OpenVPN
+# guard, retire any exact endpoint/profile/keyfile residue, and end at the same
+# combined-WG handback state as the ordinary WG-first stop path. This function
+# remains separate from startup-partial reconciliation so its admission contract
 # is not broadened.
 mvc24pubr_reconcile_published_wg_absent_to_openvpn_hold() {
     (( $# == 0 )) || return 1
@@ -352,10 +355,10 @@ mvc24pubr_disconnect_wg_if_active() {
 }
 
 
-# v2.4.1 dropout variant: the physical underlay can disappear long enough for
-# NetworkManager to remove the proto-186 endpoint route while the exact WG
-# connection/link survives. In that authenticated state, route=absent is not an
-# ambiguity. Require the exact parallel guard before issuing the one NM down.
+# During underlay loss NetworkManager may remove the owned proto-186 endpoint
+# route while the exact WG connection/link survives. In that authenticated state,
+# route=absent is an admitted observation rather than an ambiguity. Require the
+# exact parallel guard before issuing the one NetworkManager down mutation.
 mvc24pubr_disconnect_wg_dropout_if_active() {
     (( $# == 0 )) || return 1
     local rc
@@ -413,9 +416,10 @@ mvc24pubr_remove_profile_if_owned() {
     [[ $MVC24PUBR_NM_STATUS == absent && $MVC24PUBR_KERNEL_STATUS == absent && $MVC24PUBR_KEYFILE_STATUS == absent ]]
 }
 
-# Normalize any authenticated D4 startup residue to the same state produced by
-# successful mvc24gd4_stop_once immediately before OpenVPN-only reobservation:
-# exact C11 guard, no WG profile/link/endpoint route, and full private holds.
+# Normalize any authenticated combined-WireGuard startup residue to the same
+# handback state produced by the ordinary combined WG stop path immediately before
+# OpenVPN-only reobservation: exact protected-OpenVPN guard, no WG profile/link/
+# endpoint route, and full private holds.
 mvc24pubr_reconcile_partial_d4_to_openvpn_hold() {
     (( $# == 0 )) || return 1
     MVC24PUBR_STAGE=inventory-partial-wireguard
@@ -462,11 +466,11 @@ mvc24pubr_reconcile_partial_d4_to_openvpn_hold() {
     MVC24PUBR_STAGE=partial-wireguard-reconciled-openvpn-protected-private-hold
 }
 
-# Normalize the exact post-publication dropout observed on 2026-11-06:
-# OpenVPN/tun is already absent, the authenticated WG survivor may be active,
-# and its proto-186 route may already be gone after underlay loss. Establish
-# private holds first, remove WG once, restore exact C11 if D4 is still present,
-# then retire route/profile residue without requiring an OpenVPN default route.
+# Normalize an authenticated combined session after OpenVPN/tun has disappeared:
+# the WG survivor may remain active and its owned proto-186 route may already be
+# absent after underlay loss. Establish private holds first, remove WG once,
+# restore the protected-OpenVPN guard if the parallel guard remains, then retire
+# route/profile residue without requiring an OpenVPN default route.
 mvc24pubr_reconcile_d4_to_c11_hold_openvpn_absent() {
     (( $# == 0 )) || return 1
     MVC24PUBR_STAGE=inventory-openvpn-dropout-wireguard

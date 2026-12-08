@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# C23BJ Stage 2 — standalone protected WireGuard compatibility lifecycle.
-#
-# Reuses the proven D2/D3 profile semantics and D4 immutable WireGuard intent,
-# profile publication and endpoint-route ownership, but deliberately does NOT
-# reuse D4's OpenVPN-dependent parallel guard.  The standalone guard permits
-# only loopback, DHCP, the pinned WG UDP transport and profile-derived private
-# AllowedIPs over vpnks-wg.  Ordinary physical/Wi-Fi Internet stays fail-closed.
+# Standalone protected WireGuard lifecycle plus shared owned-WireGuard cleanup
+# primitives. Saved-profile/underlay assessment and temporary-profile/endpoint
+# route operations reuse the shared WireGuard runtime helpers, while this module
+# owns the standalone kill-switched host guard. That guard permits only loopback,
+# DHCP, the pinned WG UDP transport and profile-derived private AllowedIPs over
+# vpnks-wg, so ordinary physical/Wi-Fi Internet remains fail-closed. Some owned-
+# WireGuard convergence helpers are also reused by the split-WireGuard lifecycle.
 
 mvc24gwg_reset() {
     MVC24GWG_STAGE=idle
@@ -370,8 +370,8 @@ mvc24gwg_start_once() {
     [[ ${MVC24GWG_ATTEMPTED:-no} == no ]] || return 1
     MVC24GWG_ATTEMPTED=yes
     mvc24gwg_install_b2 || return 1
-    # D4 profile/intent and endpoint-route helpers are transport-generic once
-    # the endpoint is already pinned by the standalone read-only preflight.
+    # Shared WireGuard profile/intent and endpoint-route helpers are mode-generic
+    # once the endpoint is authenticated by the standalone read-only preflight.
     mvc24gd4_publish_profile || return 1
     mvc24gd4_add_endpoint_route || return 1
     mvc24gwg_extend_guard || return 1
@@ -385,10 +385,10 @@ mvc24gwg_temp_profile_inventory_absent() {
 }
 
 # Converge the authenticated temporary WireGuard side toward absence without
-# requiring the historical "fully active" shape. The immutable D4 intent
-# identifies the only profile/link/endpoint route this helper may touch. Missing
-# owned resources are already-clean post-state; conflicting/foreign resources
-# remain fatal.
+# requiring a fully active session shape. The immutable shared WireGuard runtime
+# intent identifies the only profile/link/endpoint route this helper may touch.
+# Missing owned resources are already-clean post-state; conflicting or foreign
+# resources remain fatal. Split-WireGuard teardown reuses this owned-state helper.
 mvc24gwg_converge_owned_network_once() {
     (( $# == 0 )) || return 1
     local rows line name uuid type n=0 active_rows active_count=0 iface
@@ -512,11 +512,12 @@ mvc24gwg_delete_profile_once() {
     [[ ! -e ${MVC24GD4_TEMP_FILE:-} && ! -L ${MVC24GD4_TEMP_FILE:-} ]]
 }
 
-# A protected-WG start installs B2 before D4 exists.  If start fails in
-# that narrow interval, the public prepared transaction plus the authenticated
-# B2 journal still identify the only MVC-owned host mutation.  Observe the raw
-# B2 guard without requiring the original physical/IPv4 topology to remain
-# byte-identical; current topology is teardown-diagnostic only.
+# Protected-WG start installs the owned host guard before the shared WireGuard
+# runtime intent exists. If start fails in that narrow interval, the public
+# prepared transaction plus the authenticated host-guard journal still identify
+# the only MVC-owned host mutation. Observe that raw guard without requiring the
+# original physical/IPv4 topology to remain byte-identical; current topology is
+# teardown-diagnostic only.
 mvc24gwg_b2_guard_exact_now() {
     (( $# == 0 )) || return 1
     local dir scratch a b iface before after good=1
@@ -668,9 +669,9 @@ mvc24gwg_release_guard_once() {
 }
 
 # Protected standalone WireGuard teardown uses the same post-session safety
-# policy as combined teardown: the authenticated B2 snapshots are retained as
-# admission/forensic evidence, but current physical-link and IPv4 topology are
-# diagnostic only.  IPv6 default routing and MVC-reserved managed routes remain
+# policy as combined teardown: authenticated host-guard snapshots are retained
+# as admission/forensic evidence, but current physical-link and IPv4 topology are
+# diagnostic only. IPv6 default routing and MVC-reserved managed routes remain
 # release blockers.
 mvc24gwg_final_safety_witness() {
     (( $# == 0 )) || return 1
