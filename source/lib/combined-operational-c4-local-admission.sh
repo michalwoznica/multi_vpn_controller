@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Gate C4: private operator-reviewed local-root entry for C3 preparation ONLY.
-# No OpenVPN activation, no automatic cleanup, no guard release or DNS change.
-# Source AFTER C3. Admission is bound to local confirmation, exact source UUID,
-# root scope, no existing runtime, no active VPN and installed manual recovery.
-# The C3 entry itself remains unimported by the public vpn controller.
+# OpenVPN connect preflight plus retained local bootstrap-admission helpers.
+# Public OpenVPN-only and combined preflight paths call mvc24gc4_preflight
+# read-only before controller mutation. It verifies source eligibility, local/root
+# scope, no active VPN or controller runtime, exact recovery-tool identity,
+# required commands, derivative preview, one physical underlay, and root-owned
+# NetworkManager session identity.
+#
+# This module also retains an interactive local prepare/status surface that can
+# authorize one guarded bootstrap preparation after explicit local confirmation.
+# That retained surface is not the public CONNECT authority and does not activate
+# OpenVPN, release the guard, perform cleanup, change DNS, or recover a session.
 
 mvc24gc4_reset() {
     MVC24GC4_OPERATION=none
@@ -38,9 +44,10 @@ mvc24gc4_dependencies() {
     done
 }
 
-# Read-only early eligibility check BEFORE B2 can block connectivity.
-# This is a convenience rejection, never a substitute for the guarded A3/C2
-# exact readbacks or a claim that NM already holds reusable credentials.
+# Read-only early eligibility check before the host-guard transaction can block
+# connectivity. This is an early rejection only, never a substitute for guarded
+# preparation witnesses or a claim that NetworkManager already holds reusable
+# credentials.
 mvc24gc4_source_preview() {
     (( $# == 1 )) || return 1
     local probe=${MVC24GC4_SOURCE_ROOT:-}/tools/check-mvc-live-saved-ovpn-readonly.sh
@@ -97,9 +104,10 @@ mvc24gc4_confirm() {
     [[ $response == 'PREPARE MVC GUARDED OPENVPN' ]]
 }
 
-# Override C3 DENY ONLY from this private driver after explicit confirmation.
-# Approval is consumed before any B2 write. Neither Bash environment values
-# nor raw endpoint arguments can establish permission on their own.
+# Retained local-admission override for the bootstrap transaction after explicit
+# confirmation. Approval is consumed before any host-guard mutation. Neither
+# Bash environment values nor raw endpoint arguments can establish permission
+# on their own.
 mvc24gc3_admission_witness() {
     (( $# == 0 )) || return 1
     [[ ${MVC24GC4_OPERATION:-none} == prepare &&
@@ -131,9 +139,10 @@ mvc24gc4_prepare_once() {
     mvc24gc4_confirm || return 1
     MVC24GC4_APPROVAL=approved-once
     # The typed GDBus settings reader has a legacy boolean API prerequisite.
-    # It is NOT permission: C2 reattests the actual exclusive B2 lock, kernel
-    # quarantine and NM identity before every A3 readback and C1 transition.
-    # Scope it to this one-shot process and never export it to the environment.
+    # It is NOT permission: the guarded preparation witnesses reattest the
+    # exclusive host-guard lock, kernel guard and NetworkManager identity before
+    # prepared-profile readbacks and the endpoint-guard transition. Scope it to
+    # this one-shot process and never export it to the environment.
     MVC24S_LOCK_HELD=1
     local result=1
     if mvc24gc3_execute_once "$1" "$MVC24GC4_IFACE"; then result=0; fi
@@ -147,7 +156,8 @@ mvc24gc4_status_readonly() {
     mvc24gb2_root_scope && mvc24gc3_reconcile_readonly
 }
 
-# C4 preparation is NOT OpenVPN activation, VPN-session recovery or disarm.
+# The retained local prepare/status surface grants no activation, cleanup,
+# guard-release, secret-export or recovery authority.
 mvc24gc4_authorize_activation() { return 1; }
 mvc24gc4_authorize_cleanup() { return 1; }
 mvc24gc4_authorize_disarm() { return 1; }
