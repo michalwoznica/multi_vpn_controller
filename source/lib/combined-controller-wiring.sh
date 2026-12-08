@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x — minimal public production loader.
-# Source this file from tools/mvc only. Sourcing defines functions; it
-# does not call live backends or mutate networking.
+# Modular-only top-level Multi VPN Controller loader.
+# Source this file from tools/mvc only. Sourcing defines functions; it does not
+# call live backends or mutate networking.
 #
-# The physically grounded lifecycle composition is loaded first. The public
-# dispatcher is loaded second. Historical/offline controller stacks are not
-# production dependencies and intentionally are not sourced here.
+# Load the public runtime composition first and the CLI dispatcher second. This
+# source order is part of the modular production contract. The generated
+# monolith excludes this loader and instead emits the audited runtime modules,
+# composition glue, and final dispatcher directly in equivalent order.
 
 [[ -n "${MVC24E_CODE_ROOT:-}" && -d "$MVC24E_CODE_ROOT/lib" ]] || return 1
 
@@ -19,9 +20,10 @@ for mvc24e_module in \
 done
 unset mvc24e_module
 
-# Production wiring check only. These are the public CLI entrypoints and the
-# modern lifecycle coordinators they dispatch to; legacy development entrypoints
-# are intentionally not part of the production dependency contract.
+# Modular wiring contract only. Assert the public entrypoints and lifecycle
+# coordinators that the assembled controller must define after sourcing. A
+# required symbol is not necessarily a live call site: mvc24e_operational_ready
+# remains a dormant compatibility stub whose presence is still asserted here.
 for mvc24e_required in \
     mvc24_parse_command \
     mvc24e_dispatch \

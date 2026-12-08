@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# C23AT — public v2.4 definition loader for the physically proven composition.
-# Sourcing this file defines functions only. It grants no mutation authority.
+# Modular public runtime composition loader and fresh-process initialization.
+# Sourcing this file loads the audited runtime modules and defines functions only;
+# it grants no lifecycle mutation authority by itself.
+#
+# This file is loader-only: the generated monolith does not embed its source
+# loops. The builder emits the same ordered runtime modules directly and
+# reproduces the runtime-root/process-initialization glue separately.
 
 [[ -n ${MVC24E_CODE_ROOT:-} && -d $MVC24E_CODE_ROOT/lib ]] || return 1
 
-# C23AY: C4's mature read-only OpenVPN admission deliberately binds its
-# recovery-script identity and saved-profile preview to an explicit source
-# root. Private local-console drivers set this themselves; the public loader
-# must do the same rather than trusting an inherited environment value.
+# Modular OpenVPN connect preflight deliberately binds recovery-tool identity
+# and saved-profile preview helpers to this exact packaged source tree rather
+# than trusting an inherited environment value. The generated monolith uses
+# monolith-native replacements for the project-tree-dependent seams.
 MVC24GC4_SOURCE_ROOT=$MVC24E_CODE_ROOT
 
 mvc24pub_openvpn_manifest_before_final() {
@@ -65,9 +70,10 @@ mvc24pub_source_module() {
     source "$MVC24E_CODE_ROOT/lib/$module.sh"
 }
 
-# Preserve the proven public combined-session source ordering.
-# The private wrapper sources C4/preflight/NM backend immediately before the
-# final composition file, so the final composition's admission witnesses win.
+# Load runtime modules in the audited modular source order. Definition order is
+# part of the runtime contract: later composition/public modules intentionally
+# replace base/default-deny witnesses. The generated monolith reproduces this
+# same module order directly; do not reorder it merely for readability.
 while IFS= read -r mvc24pub_module; do
     [[ -n $mvc24pub_module ]] || continue
     mvc24pub_source_module "$mvc24pub_module" || return 1
@@ -108,10 +114,11 @@ for mvc24pub_required in \
 done
 unset mvc24pub_required
 
-# Explicit fresh-process initialization boundary for the public controller.
-# C23AR physically proved the core only when its wrapper reset every loaded
-# stage before admission. The public CLI must provide the same guarantee rather
-# than relying on source-time defaults or a previous caller's incidental state.
+# Fresh-process initialization boundary for the public controller. Reset every
+# loaded module's mutable lifecycle state before admission rather than relying
+# on source-time defaults or state left by a previous caller. The monolith
+# builder reproduces equivalent initialization glue after embedding modules
+# 001..048.
 mvc24pub_process_initialize() {
     (( $# == 0 )) || return 1
     local reset
@@ -129,8 +136,9 @@ mvc24pub_process_initialize() {
         "$reset" || return 1
     done
 
-    # Reset functions deliberately clear mutable stage state, not trusted code
-    # provenance. Rebind C4 to this exact packaged source tree every time.
+    # Reset functions deliberately clear mutable lifecycle state, not trusted
+    # code provenance. In modular execution, rebind the OpenVPN preflight seam
+    # to this exact packaged source tree every time.
     MVC24GC4_SOURCE_ROOT=$MVC24E_CODE_ROOT
 
     [[ ${MVC24GD4_TEMP_NAME:-} == vpnks-wg &&
