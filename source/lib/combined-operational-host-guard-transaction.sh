@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Release Gate B2: host-targeted one-shot quarantine transaction and same-boot
-# observation-only reattachment. NOT sourced by the public VPN entry point.
-# No host-install command is exposed yet. Never activates VPN, changes DNS or
-# allows guard release. Operator-reviewed integration is a separate release gate.
+# Owned protected host-guard transaction and same-boot observation-only
+# reattachment. Used by guarded OpenVPN bootstrap and standalone protected-WG
+# lifecycles to install, lock, journal and directly attest the fail-closed host
+# guard. It owns the exactly-once nft commit boundary and can reopen/close the
+# surviving controller lock; it never activates a VPN, changes DNS or releases
+# the guard.
 #
 # Dependencies (source first): combined-operational-preclone-quarantine-offline.sh
 # combined-operational-host-guard-plan.sh
@@ -32,9 +34,9 @@ mvc24gb2_runtime_shape() {
     [[ -d $dir && ! -L $dir && $(stat -c '%u:%a:%h' -- "$dir") == '0:700:2' ]] || return 1
     local -a entries=()
     mapfile -d '' -t entries < <(find "$dir" -mindepth 1 -maxdepth 1 -print0) || return 1
-    # C1 may append exactly two one-shot records. This only recognises their
-    # filesystem shape; it does NOT grant C1 or release authority. Callers
-    # must separately attest the transition journal and live kernel policy.
+    # The OpenVPN endpoint-guard transition may append exactly two one-shot
+    # records. This only recognises their filesystem shape; callers must
+    # separately attest the transition journal and live kernel policy.
     (( ${#entries[@]} == 8 || ${#entries[@]} == 10 )) || return 1
     if (( ${#entries[@]} == 10 )); then
         for file in transition.nft transition-attempt; do
@@ -276,7 +278,8 @@ mvc24gb2_install_once() {
     [[ ! -e $dir && ! -L $dir ]] || return 1
     scratch=$(mktemp -d /run/mvc-b2-plan.XXXXXXXX) || return 1
     chmod 700 -- "$scratch" || return 1
-    # B1 includes two direct kernel + route/link captures and nft --check.
+    # The read-only guard planner includes two direct kernel + route/link
+    # captures and nft --check before any owned runtime is published.
     mvc24gb1_plan_once "$iface" "$base" "$scratch" || return 1
     mkdir -m 700 -- "$dir" || return 1
     for file in prestate.json batch.nft links.json routes4.json routes6.json; do

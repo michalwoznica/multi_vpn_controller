@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Gate C1 — quarantined host -> pinned OpenVPN transport underlay bootstrap.
-# This library is NOT imported by the public controller/maintenance driver.
-# Both independent authority witnesses below are DENY by default. They must
-# never be overridden by environment variables or caller-supplied booleans.
-# No clone, VPN start, policy disarm or cleanup authority is conferred.
-# Requires B1/B2 libraries sourced first. Bash-only production dependencies.
+# OpenVPN endpoint-guard transition: replace the initial fail-closed host guard
+# with a policy that additionally permits only the authenticated pinned OpenVPN
+# transport on the selected physical underlay, while forwarding remains denied.
+# The guarded OpenVPN bootstrap transaction invokes this after host-guard and
+# endpoint witnesses succeed. The witness callbacks remain fail-closed unless
+# the preparation-witness layer is present and valid; no clone, VPN activation,
+# guard release, cleanup or recovery authority is conferred here.
 
 mvc24gc1_reset() {
     MVC24GC1_ATTEMPTED=no
@@ -220,9 +221,9 @@ mvc24gc1_transition_once() {
        mvc24gc1_postshape_observation "$scratch/post1.json" "$iface" "$source" "$remote" "$port" "$proto" || return 1
     fafter=$(mvc24gb2_foreign_projection "$scratch/post1.json") || return 1
     [[ $fbefore == "$fafter" ]] || return 1
-    # Still not a security-admitting witness: exact kernel rule expressions and
-    # independent NM source/endpoint binding need validation before C1 can be
-    # used for host activation.
+    # The observed endpoint-guard shape alone still grants no activation
+    # authority. The surrounding bootstrap/activation composition must revalidate
+    # the durable transition evidence and bound source/endpoint identity.
     MVC24GC1_STAGE=bootstrap-shape-observed-nonadmitting
     MVC24GC1_AUTHORITY=none
     rm -rf -- "$scratch" || return 1

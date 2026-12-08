@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Release Gate B1 — production-targeted, READ-ONLY quarantine batch preparation.
-# Never commits nftables, touches NetworkManager, or grants A3 guard authority.
-# F14 source policy + exactly one operator-designated route-referenced lowerdev.
-# The result is an untrusted plan, NOT proof of complete namespace/physical coverage.
+# Protected host-guard plan: read-only construction and validation of the
+# prospective fail-closed nftables policy for one explicitly selected physical
+# underlay. Captures stable nft/link/route state and runs nft --check only; it
+# never commits policy or grants lifecycle/mutation authority. The resulting
+# plan is not proof of complete namespace or physical-device coverage.
 
 mvc24gb1_reset() {
     MVC24GB1_STAGE=blocked
@@ -21,7 +22,7 @@ mvc24gb1_scope() {
     # Scope is PID1-relative, NOT cryptographic physical-host ownership.
     [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" &&
        $(readlink /proc/self/ns/mnt) == "$(readlink /proc/1/ns/mnt)" ]] || return 1
-    # Reject mapped root in a user namespace, including the disposable F30 lab.
+    # Reject mapped root in a user namespace, including disposable test/lab roots.
     [[ $(awk '{print $1 ":" $2 ":" $3}' /proc/self/uid_map) == '0:0:4294967295' ]]
 }
 
@@ -69,7 +70,8 @@ mvc24gb1_render() {
     mvc24gb1_valid_ifname "$iface" || return 1
     [[ -f $reference && ! -L $reference && -f $dest && ! -L $dest &&
        ! -s $dest && -O $dest && $(stat -c '%a:%h' -- "$dest") == 600:1 ]] || return 1
-    # Pin known F14 semantics. A modified reference must be explicitly reviewed.
+    # Pin the reviewed bootstrap-guard resource. Any content change requires
+    # explicit review before this planner may consume it.
     [[ $(sha256sum "$reference" | cut -d' ' -f1) == \
        15a274a9127731b3bddb9bb73a9eee1b7978c31a8d0299323db3cbbd31fdbd23 ]] || return 1
     local -a lines=()

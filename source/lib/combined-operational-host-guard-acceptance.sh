@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Gate B4: local-operator-only maintenance acceptance of B2/B3 host quarantine.
-# Must be sourced AFTER the B2 and B3 libraries; not imported by public vpn.
-# This is NOT an active VPN firewall transition and grants NO A3 authority.
+# Shared host-safety witnesses plus retained local maintenance wrappers.
+# Current OpenVPN/WireGuard connect, disconnect, reconciliation and finalization
+# paths reuse the scope, no-active-VPN and physical-underlay witnesses below.
+# The install/release/status/disarm surface is retained historical maintenance
+# machinery and has no current production coordinator caller. This module itself
+# grants no tunnel activity or guard-policy transition authority.
 
 mvc24gb4_reset() {
     MVC24GB4_OPERATION=none
@@ -18,7 +21,7 @@ mvc24gb4_scope() {
 
 mvc24gb4_no_active_vpn() {
     (( $# == 0 )) || return 1
-    # Acceptance operates only with all VPNs stopped, including unmanaged ones.
+    # This safety witness requires all VPNs stopped, including unmanaged ones.
     local active wg_interfaces links nm_type pgrep_status
     command -v nmcli >/dev/null && command -v wg >/dev/null &&
       command -v pgrep >/dev/null && command -v jq >/dev/null &&
@@ -72,7 +75,9 @@ mvc24gb4_confirm() {
     [[ $entered == "$expected" ]]
 }
 
-# B3 calls this exactly once before disarm, with an already-held B2 lock.
+# Retained historical disarm witness. No current production coordinator calls
+# this path; if invoked by the old maintenance flow it requires the owned guard
+# lock to be held and consumes one explicit local release approval.
 mvc24gb4_disarm_witness() {
     (( $# == 0 )) || return 1
     [[ ${MVC24GB4_OPERATION:-} == release &&
@@ -92,7 +97,7 @@ mvc24gb4_install() {
     [[ ! -e /run/mvc-controller && ! -L /run/mvc-controller ]] || return 1
     iface=$(mvc24gb4_underlay) || return 1
     mvc24gb4_confirm 'INSTALL MVC DENY ALL' || return 1
-    # Recheck immediately before calling the one-shot B2 transaction.
+    # Recheck immediately before calling the one-shot owned guard transaction.
     mvc24gb4_scope && mvc24gb4_no_active_vpn || return 1
     confirmed_iface=$(mvc24gb4_underlay) || return 1
     [[ $iface == "$confirmed_iface" ]] || return 1
@@ -125,7 +130,8 @@ mvc24gb4_status() {
     [[ ${MVC24GB2_STAGE:-} == host-deny-all-attested-observation-only ]] || return 1
 }
 
-# B4 does not authorise any tunnel activity or guard policy transition.
+# These retained maintenance helpers do not authorise tunnel activity or guard
+# policy transition.
 mvc24gb4_authorize_clone() { return 1; }
 mvc24gb4_authorize_activation() { return 1; }
 mvc24gb4_authorize_recovery() { return 1; }
