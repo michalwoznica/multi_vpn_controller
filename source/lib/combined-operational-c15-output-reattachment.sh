@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# C15: PRIVATE, read-only same-boot reconciliation of an interrupted C13
-# nftables OUTPUT transition. Source B2/C1/C3/C5/C6/C7/C11/C13 first.
-# No host/public tool sources this module. It cannot commit/retry/disarm.
+# Read-only authenticated state witness for an interrupted protected-OUTPUT
+# transition. It reloads the immutable transition intent, regenerates the exact
+# prospective OUTPUT policy, revalidates bound OpenVPN/profile/route evidence,
+# and classifies the observed firewall as either the retained endpoint-only
+# guard or the committed tunnel-output policy. Fresh-process reconciliation and
+# public disconnect/finalization paths reuse these witnesses. This module never
+# commits, retries, disarms, cleans up, or grants traffic authority.
 
 mvc24gc15_reset() {
     MVC24GC15_STAGE=unverified-ambiguous-manual-review
@@ -14,9 +18,10 @@ mvc24gc15_authorize_disarm() { return 1; }
 mvc24gc15_authorize_activation() { return 1; }
 mvc24gc15_authorize_secret_export() { return 1; }
 
-# Recover only the bounded, nonsecret tunnel parameters from C13's immutable
-# journal. Then pass those fields back to C13's FULL same-boot/namespace/hash
-# validator. Do not interpret a partial or malformed journal as a clean start.
+# Recover only the bounded, nonsecret tunnel parameters from the immutable
+# output-transition journal, then pass them back through the full same-boot,
+# namespace and hash validator. A partial or malformed journal is never a clean
+# start.
 mvc24gc15_load_bound_intent() {
     (( $# == 0 )) || return 1
     local dir row tuple tunnel address owner
@@ -36,9 +41,10 @@ mvc24gc15_load_bound_intent() {
     [[ $owner == "nm_owner=$MVC24GC7_NM_OWNER" ]] || return 1
 }
 
-# Regenerate the four-statement prospective C11 batch and bind its digest
-# byte-for-byte to the immutable C13 candidate digest. The original /dev/shm
-# candidate may be gone after a crash, so its path is never required.
+# Regenerate the four-statement prospective OUTPUT-policy batch and bind its
+# digest byte-for-byte to the immutable transition candidate digest. The
+# original /dev/shm candidate may be gone after a crash, so its path is never
+# required.
 mvc24gc15_candidate_digest_valid() {
     (( $# == 0 )) || return 1
     local dir scratch batch expected actual result=1
@@ -66,9 +72,10 @@ mvc24gc15_candidate_digest_valid() {
     (( result == 0 ))
 }
 
-# A positive result only classifies one of TWO exact guarded states. Retains
-# ALL C13 uncertainty evidence; no secret operations, nft writes, disarm or
-# network mutations. Caller MUST hold the original B2 lock.
+# A positive result only classifies one of TWO exact guarded states. It retains
+# all output-transition uncertainty evidence and performs no secret operations,
+# nft writes, disarm, or network mutation. The caller must hold the original
+# host-guard transaction lock.
 mvc24gc15_reconcile_locked() {
     (( $# == 0 )) || return 1
     mvc24gc15_reset
@@ -77,8 +84,8 @@ mvc24gc15_reconcile_locked() {
     mvc24gc15_load_bound_intent && mvc24gc15_candidate_digest_valid || return 1
     local nm1 nm2 route1 route2 observed expected foreign_before foreign_after
     local scratch first second pre=0 post=0 result=1
-    # Restores A3 nonsecret witness inputs only from the C7 bound same-boot
-    # record; no credential fields or secret flags are retrieved here.
+    # Restore prepared-profile nonsecret witness inputs only from the bound
+    # activation record; no credential fields or secret flags are retrieved.
     MVC24GA3_PREPARED_SOURCE_UUID=$MVC24GC7_SOURCE_UUID
     MVC24GA3_PREPARED_CLONE_UUID=$MVC24GC7_CLONE_UUID
     MVC24GA3_SOURCE_SHA256=$MVC24GC7_SOURCE_SHA
@@ -101,8 +108,9 @@ mvc24gc15_reconcile_locked() {
     first=$scratch/first.json second=$scratch/second.json
     if mvc24gb1_capture_nft "$first" && mvc24gb1_capture_nft "$second" &&
        cmp -s -- "$first" "$second"; then
-        # Exactly one of these states may match. Do not use C5's precommit
-        # guard witness here: it rejects a correctly committed C11 policy.
+        # Exactly one of these states may match. Do not use the pre-activation
+        # guard witness here: it correctly rejects the committed tunnel-output
+        # policy.
         if mvc24gc1_postshape_observation "$first" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO" &&
            mvc24gc1_postshape_observation "$second" "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE" "$MVC24GC3_PORT" "$MVC24GC3_PROTO"; then
             pre=1
@@ -139,9 +147,10 @@ mvc24gc15_reconcile_locked() {
     return 1
 }
 
-# Entry for a fresh root process; never use B2's install path or C5's
-# precommit guard attestation for recovery. Acquires the existing B2 flock
-# only; reads existing state; closes it even on failure.
+# Fresh-process read-only entrypoint. It never enters host-guard installation
+# or pre-activation guard admission; it acquires only the existing host-guard
+# flock, reads existing authenticated state, and closes the lock even on
+# failure.
 mvc24gc15_reconcile_readonly() {
     (( $# == 0 )) || return 1
     mvc24gc15_reset

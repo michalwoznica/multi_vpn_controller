@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# C17: PRIVATE, DEFAULT-DENY C9 -> C13(C18 DNS precheck) -> C16 slice.
-# NOT imported by any production/public tool. Bash-only, systemd-independent.
-# No second attempt, no cleanup/disarm, no secrets, no user-interactive fallback.
-# Source B2, C3-C9, C11, C13-C16 libraries before this file.
-# The first C9 failure may leave a live restrictive C1 firewall; C13 may leave
-# an uncertain commit. Do NOT automatically roll back or invoke a second run.
-# Even success does NOT prove prompt-free auth, authenticated peer, unrestricted
-# safe DNS, FORWARD/WG support or permission for production application traffic.
+# One-shot protected OpenVPN start sequence used by the production OpenVPN
+# composition: guarded profile/bootstrap activation, durable protected-OUTPUT
+# transition with its precommit witness, then post-transition protected-DNS
+# observation. The local admission seam is deny-by-default; the audited
+# composition layer supplies authority only for the exact parent transition.
+# This orchestration layer publishes no independent durable ownership record;
+# the bootstrap, activation and OUTPUT-transition transactions remain the durable
+# anchors beneath it. No second attempt, cleanup/disarm, secret handling, or
+# user-interactive fallback is provided here.
+#
+# A failed guarded activation may leave the restrictive endpoint-only guard;
+# an interrupted OUTPUT transition may remain uncertain. Neither condition is
+# automatically rolled back or retried. Even success does not prove prompt-free
+# authentication, authenticated peer identity, unrestricted safe DNS,
+# FORWARD/WireGuard support, or application-traffic authority.
 
 mvc24gc17_reset() {
     MVC24GC17_ATTEMPTED=no
@@ -30,21 +37,23 @@ mvc24gc17_execute_once() {
     MVC24GC17_AUTHORITY=none
     local source_uuid=$1 underlay=$2
 
-    # Intentional non-admission: a real host cannot invoke the mutation path.
-    # In isolated tests this callback is replaced; it MUST NOT be overridden
-    # by public CLI flags, arguments, environment values, or read-only status.
+    # Direct use remains deny-by-default. The audited OpenVPN composition
+    # replaces this witness and admits only its exact authenticated parent
+    # transition; CLI flags, arguments, environment values, and read-only status
+    # cannot grant this authority.
     mvc24gc17_admission_witness || return 1
     mvc24ga_uuid_valid "$source_uuid" && mvc24gb1_valid_ifname "$underlay" &&
         mvc24gb2_root_scope || return 1
-    # The B2 flock is ACQUIRED BY C3 inside C9. It must not be required
-    # before the cold-start sequence begins.
+    # The host-guard flock is acquired by the bootstrap transaction inside the
+    # guarded activation sequence; it must not be required before cold start.
     [[ ${MVC24GC9_ATTEMPTED:-no} == no &&
        ${MVC24GC13_ATTEMPTED:-no} == no &&
        ! -e /run/mvc-activation && ! -L /run/mvc-activation &&
        ! -e /run/mvc-output-transition && ! -L /run/mvc-output-transition ]] || return 1
 
-    # The same held B2 flock and process context span all three operations.
-    # No controller crash or failed stage triggers a retry or firewall release.
+    # The same held host-guard flock and process context span activation,
+    # OUTPUT transition and DNS observation. No controller crash or failed
+    # operation triggers a retry or firewall release here.
     MVC24GC17_STAGE=bootstrap-or-activation-outcome-uncertain
     mvc24gc9_execute_once "$source_uuid" "$underlay" || return 1
     [[ ${MVC24GC9_STAGE:-} == active-nm-ipv4-observed-endpoint-only-guard &&

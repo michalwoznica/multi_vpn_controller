@@ -29,11 +29,11 @@ MODULE|024|a3ed8ddb7dc8e4100f6e9ea03ab448a6cecc8489ff0ee47b90c64d5a38d8b857|sour
 MODULE|025|6358c2574a2aacac78e02711cfb04513657417f34630ae31836ee7eb28273cfa|source/lib/combined-operational-c14-nm-native-custody.sh|ordered-runtime-module
 MODULE|026|3940e5e77acda8f2519df2ff898845e5e3dbed4f599e314a8837f89321431554|source/lib/combined-operational-c9-held-activation-sequence.sh|ordered-runtime-module
 MODULE|027|d29f88afbce1cda344fca1baac16587fbe0a61fbe92f6bf7013e192ca598d0d9|source/lib/combined-operational-c11-tunnel-egress-candidate.sh|ordered-runtime-module
-MODULE|028|780b1437e3e4d56e1ca4380602d66d81d1158436ad0379ad74dc0495d557ecbf|source/lib/combined-operational-c16-protected-dns-acceptance.sh|ordered-runtime-module
+MODULE|028|f6df83d73cdc9e539f6c83b6197b0fece1c10f5bda705d91fd702e0fd9e7c139|source/lib/combined-operational-c16-protected-dns-acceptance.sh|ordered-runtime-module
 MODULE|029|61b27867d1ea582f25ea51fec4964db9b4b979de9de4f9980423754fa6e8bee3|source/lib/combined-operational-c18-precommit-dns-gate.sh|ordered-runtime-module
 MODULE|030|e12f69b517b958490da5753ac5cb6cdf363295252924ae699c16705091515c30|source/lib/combined-operational-c13-journalled-output-commit.sh|ordered-runtime-module
-MODULE|031|f7e68454f9143627485f92907e90df1d227e8fee2007a569f36b7f6fc9a46f86|source/lib/combined-operational-c15-output-reattachment.sh|ordered-runtime-module
-MODULE|032|b9ac2855619f239ba9c07869bc8eee87be1ee80cd3f13a518b2a33eae944b791|source/lib/combined-operational-c17-held-openvpn-vertical.sh|ordered-runtime-module
+MODULE|031|cd93c6633103ef2f86c962f1e4fd743f99e05c15e50a36f31537b8f0c4eba775|source/lib/combined-operational-c15-output-reattachment.sh|ordered-runtime-module
+MODULE|032|9f6119d7bb218224122a20673c157b0a3e55470e7e17a54b89577eed20b79791|source/lib/combined-operational-c17-held-openvpn-vertical.sh|ordered-runtime-module
 MODULE|033|6e187727769d6b2415e7b90529bb656276e93ee4068708a6a1333b97a7f313a2|source/lib/combined-operational-c19-protected-openvpn-stop.sh|ordered-runtime-module
 MODULE|034|e1aae2d0ba8f383a105d7cdda3e2c5ced5a68d526650bf820735419e288ae08d|source/lib/combined-operational-c23t-session-finalize.sh|ordered-runtime-module
 MODULE|035|c06ce58f90e69fcde7cba938a10c71a85eb7f771b811a7965eed1865f812b7df|source/lib/combined-operational-c4-local-admission.sh|ordered-runtime-module

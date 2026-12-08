@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# C16: read-only, same-boot DNS readiness evidence for the C13 host-output
-# transition. Requires C3/C6/C7/C11/C13 and the inherited, already-tested
-# glibc/NM DNS reader. NO writes to NetworkManager, resolv.conf, nftables or
-# any VPN. No real-host entry point imports this private module.
-#
-# A positive result is a bounded observation, not permanent DNS isolation,
-# proof that arbitrary applications avoid DoH, or permission to release traffic.
+# Read-only protected-DNS observation for an authenticated OpenVPN session
+# after the protected OUTPUT transition. It binds fixed host resolver/NSS
+# evidence to the authenticated tunnel source and rechecks that evidence around
+# exact tunnel-output policy plus stable NetworkManager and route observations.
+# The fixed-path DNS capture primitive is also reused by the precommit witness.
+# This module writes neither NetworkManager, resolv.conf, nftables nor any VPN.
+# A positive result is bounded observation only: it is not permanent DNS
+# isolation, proof that arbitrary applications avoid DoH, or traffic authority.
 
 mvc24gc16_reset() {
     MVC24GC16_STAGE=unverified-dns-not-admitted
@@ -19,9 +20,9 @@ mvc24gc16_authorize_cleanup() { return 1; }
 mvc24gc16_authorize_retry() { return 1; }
 mvc24gc16_authorize_secret_export() { return 1; }
 
-# Fixed root files: callers cannot pass an alternative resolv.conf or NSS file
-# and pretend it describes the physical host. Old module fixtures are *not*
-# accepted here. Never use this while C13's outcome is ambiguous.
+# Fixed host files prevent callers from substituting an alternative
+# resolv.conf or NSS configuration and claiming it describes the physical host.
+# Never use this observation while the OUTPUT-transition outcome is ambiguous.
 mvc24gc16_dns_capture() {
     MVC24GC16_DNS_DETAIL_STAGE=argument-check
     (( $# == 0 )) || return 1
