@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# C23BE + C23BF Stage 6 — public-v2.4 CONNECT coordinator with durable partial-session reconciliation.
-# Stage 6 hardens late transaction/active publication ambiguity without changing the frozen core.
+# Public CONNECT ownership and authority coordinator.
+# After exact read-only mode preflight, it publishes durable pre-mutation session
+# ownership, supplies the public admission/authority overrides consumed by the
+# OpenVPN and WireGuard lifecycles, advances transaction state, and publishes the
+# combined active-session marker. Same-process failure cleanup converges only
+# state authenticated by this coordinator.
 #
-# Loaded by the narrow public production composition. The dispatcher admits
-# only explicitly implemented public coordinators; standalone WG split remains gated.
-#
-# C23AR's private files are not modified. This module adds a public-only
-# authority mode by overriding the final composition admission selector and D4
-# authority witness *after* the physically proven definitions are loaded.
+# This module is sourced after the shared lifecycle definitions, so its overrides
+# intentionally extend composition authority for explicit public CONNECT. The later
+# public DISCONNECT module extends the same seams again and becomes their final
+# definition owner in the public runtime source order.
 
 mvc24pubc_reset() {
     MVC24PUBC_ATTEMPTED=no
@@ -147,8 +149,8 @@ mvc24pubc_preflight_openvpn_readonly() {
 }
 
 # Explicit-command process-local admission. This is not user input by itself:
-# only mvc24pubc_connect_once sets these values, after the exact read-only
-# preflight. The public dispatcher is still disabled in C23AU.
+# public CONNECT coordinators establish these values only after their exact
+# read-only preflight and dispatcher admission.
 mvc24pub_connect_admission_witness() {
     (( $# == 0 )) || return 1
     [[ ${MVC24PUBC_OPERATION:-none} == connect &&
@@ -216,15 +218,17 @@ mvc24gco_public_live_enabled() {
     mvc24pub_connect_admission_witness
 }
 
-# Final public-process binding. The private C23AR wrapper never sources this
-# module, so its exact physically proven binding remains untouched.
+# Public CONNECT extension of the aggregate OpenVPN composition admission.
+# The later public DISCONNECT module is sourced after this file and becomes the
+# final definition owner while preserving this CONNECT branch.
 mvc24gco_enabled() {
     (( $# == 0 )) || return 1
     mvc24gco_offline_enabled || mvc24gco_private_live_enabled || mvc24gco_public_live_enabled
 }
 
-# Preserve the private D4 authority branch exactly, and add only the public
-# explicit-connect branch for the public candidate composition.
+# Extend shared WireGuard authority with explicit public CONNECT while preserving
+# the existing local-composition branch. Public DISCONNECT later extends this
+# definition again for fresh-process teardown authority.
 mvc24gd4_authority_witness() {
     (( $# == 0 )) || return 1
     local admitted=no
@@ -339,8 +343,10 @@ mvc24pubc_publish_preclone_binding() {
     [[ -f $path && ! -L $path && $(stat -c '%u:%a:%h' -- "$path") == '0:400:1' ]]
 }
 
-# Public-only implementation of A1's optional pre-mutation hook. Private C23AR
-# never sources this module and therefore retains the adapter's no-op hook.
+# Public CONNECT implementation of the temporary-clone ownership hooks. The
+# shared clone adapter defaults these hooks to no-op; this override journals the
+# pre-mutation intent and observed clone UUID for authenticated incomplete-start
+# reconciliation.
 mvc24ga_preclone_intent_hook() { mvc24pubc_publish_preclone_intent "$@"; }
 mvc24ga_postclone_identity_hook() { mvc24pubc_publish_preclone_binding "$@"; }
 

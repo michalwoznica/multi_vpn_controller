@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# C23BE + C23BF Stage 6 — fresh-process public-v2.4 active/partial-session reattachment and reconciliation.
-# Stage 6 adds completed-session public-marker retirement after authenticated C23T archival.
+# Public DISCONNECT fresh-process session convergence and retirement coordinator.
+# A durable public-session marker is only an index/binding: each fresh process
+# reacquires the owned session lock, validates same-boot/namespace identity,
+# recomputes immutable journal hashes, and reconstructs nonsecret OpenVPN/WireGuard
+# identity from authoritative same-boot records. Once ownership is authenticated,
+# disconnect converges observed MVC-owned residue across active sessions, partial
+# starts, tunnel dropouts, interrupted finalization and completed-marker retirement.
+# Foreign or ambiguous state remains fail-closed.
 #
-# Loaded only by the public candidate composition, after C23AU.  It does not
-# enable the public dispatcher.  A durable public-session marker is only an
-# index/binding: every fresh process reacquires the existing B2 lock, validates
-# same-boot/namespace identity, recomputes immutable journal hashes, reconstructs
-# nonsecret OpenVPN/WireGuard identity from authoritative same-boot journals.
-# Once that ownership is authenticated, disconnect converges observed MVC-owned
-# residue rather than requiring the historical protected tunnel shape to remain
-# byte-for-byte healthy. Foreign or ambiguous state remains fail-closed.
+# This module is sourced after public CONNECT and intentionally owns the final
+# definitions of the aggregate admission, shared-WireGuard authority and post-
+# OpenVPN cleanup seams for the public runtime source order.
 
 mvc24pubd_reset() {
     MVC24PUBD_ATTEMPTED=no
@@ -29,8 +30,9 @@ mvc24pubd_reset() {
     MVC24PUBD_COMPLETION_DETAIL=unverified
 }
 
-# Preserve only C23T's fixed diagnostic categories for the public caller.
-# This is observation text only: it grants no teardown, release or retry authority.
+# Preserve only the session-finalizer's fixed diagnostic categories for the
+# public caller. This is observation text only: it grants no teardown, release
+# or retry authority.
 mvc24pubd_warn() {
     (( $# >= 1 )) || return 1
     printf 'Multi VPN Controller: WARNING: disconnect reconciliation: %s\n' "$*" >&2
@@ -187,8 +189,8 @@ mvc24pubd_parse_session_marker() {
     mvc24pubd_parse_transaction_marker
 }
 
-# Exact C23AU marker parser. Kept separate from the shape probe above to make
-# line-count/key order reviewable and to avoid accepting duplicate keys.
+# Exact active-session marker parser. Kept separate from the transaction parser
+# above to make line-count/key order reviewable and avoid accepting duplicate keys.
 mvc24pubd_parse_active_marker() {
     (( $# == 0 )) || return 1
     local runtime file
@@ -232,11 +234,11 @@ mvc24pubd_parse_active_marker() {
     MVC24PUBD_MARKER_KIND=active
 }
 
-# After C23T has completed and archived the session, the live D4 intent is gone
-# by design. A final public marker may nevertheless remain if its filesystem-only
-# retirement was interrupted. This parser grants no network authority: it binds
-# the marker to the completed C23T archive and independently proves that all
-# managed network/WireGuard residue is absent before allowing marker deletion.
+# After session finalization has archived the session, the live WireGuard ownership
+# intent is gone by design. A final public marker may nevertheless remain if its
+# filesystem-only retirement was interrupted. This parser grants no network
+# authority: it binds the marker to the completed session archive and independently
+# proves that all managed network/WireGuard residue is absent before marker deletion.
 mvc24pubd_completed_foreign_policy_witness() {
     (( $# == 1 )) || return 1
     local prestate=$1 scratch first second before after good=1
@@ -370,11 +372,11 @@ mvc24pubd_parse_completed_session_marker() {
     MVC24PUBD_COMPLETED_MARKER_FILE=$file
 }
 
-# Read-only B4-absence observation used to enforce the catastrophic-recovery
-# boundary inside normal disconnect. B4 absence alone grants this controller no
-# lifecycle authority: post-emergency retirement belongs only to the independent
-# recovery tool. Interrupted normal teardown is handled separately only when its
-# authenticated guard-release intent already exists.
+# Read-only owned-host-guard absence observation used to enforce the catastrophic-
+# recovery boundary inside normal disconnect. Guard absence alone grants this
+# controller no lifecycle authority: post-emergency retirement belongs only to
+# the independent recovery tool. Interrupted normal teardown is handled separately
+# only when its authenticated guard-release intent already exists.
 mvc24pubd_b4_all_absent() {
     (( $# == 0 )) || return 1
     local json count
@@ -393,11 +395,11 @@ mvc24pubd_b4_all_absent() {
     [[ $count == 0 ]]
 }
 
-# An absent B4 guard is not by itself authority to retire a failed session.
-# Normal teardown may legitimately observe B4 absent only after it has already
-# published its own authenticated release intent.  Otherwise the state is
-# treated as having crossed the emergency-recovery boundary and normal
-# disconnect must not mutate retained forensic/session state in this boot.
+# An absent owned host guard is not by itself authority to retire a failed
+# session. Normal teardown may legitimately observe the guard absent only after
+# publishing its own authenticated release intent. Otherwise the state is treated
+# as having crossed the emergency-recovery boundary and normal disconnect must
+# not mutate retained forensic/session state in this boot.
 mvc24pubd_normal_guard_release_intent_present() {
     (( $# == 0 )) || return 1
     case ${MVC24PUBD_SESSION_MODE:-none} in
@@ -452,9 +454,9 @@ mvc24pubd_acquire_existing_lock() {
     mvc24gb2_lock_valid || { mvc24gb2_close; return 1; }
 }
 
-# Reconstruct D4's nonsecret bound fields from its immutable intent and current
-# saved WG profile.  The marker is only cross-checked; it never supplies endpoint
-# or AllowedIPs authority.
+# Reconstruct nonsecret WireGuard ownership fields from the immutable runtime
+# intent and current saved WG profile. The public marker is only cross-checked;
+# it never supplies endpoint or AllowedIPs authority.
 mvc24pubd_load_d4_intent() {
     (( $# == 0 )) || return 1
     local d4_runtime file
@@ -527,9 +529,9 @@ mvc24pubd_load_d4_intent() {
 }
 
 # Reconstruct immutable OpenVPN session identity without requiring the VPN to
-# still be active. v2.4.1 uses this narrower witness only after a published
-# same-boot marker has authenticated the session, so an independently vanished
-# OpenVPN tunnel can be classified as a failure rather than lost ownership.
+# still be active. This narrower witness is used only after a published same-boot
+# marker has authenticated the session, so an independently vanished OpenVPN
+# tunnel can be classified as a failure rather than lost ownership.
 mvc24pubd_rehydrate_openvpn_identity_locked() {
     (( $# == 0 )) || return 1
     mvc24gc3_transition_records_valid && mvc24gc7_read_intent && mvc24gc15_load_bound_intent &&
@@ -566,16 +568,16 @@ mvc24pubd_rehydrate_openvpn_locked() {
 
 # Observe an authenticated MVC-owned OpenVPN clone that is still active without
 # requiring its historical tunnel route/DNS/carrier shape to remain healthy.
-# This is deliberately weaker than connect-time C6/C16 readiness and stronger
-# than merely seeing an active VPN: the immutable clone identity must already
-# have been reconstructed, exactly one matching NM VPN may be active, and no
-# foreign managed VPN/tun/tap/ppp/WireGuard connection may coexist.  The exact
-# MVC WireGuard connection is permitted only while a combined session is still
-# being reconciled before OpenVPN stop.
+# This is deliberately weaker than connect-time active-tunnel/protected-DNS
+# readiness and stronger than merely seeing an active VPN: the immutable clone
+# identity must already have been reconstructed, exactly one matching NM VPN may
+# be active, and no foreign managed VPN/tun/tap/ppp/WireGuard connection may
+# coexist. The exact MVC WireGuard connection is permitted only while a combined
+# session is still being reconciled before OpenVPN stop.
 #
-# Unmanaged residual tunnel/process state is not treated as owned here.  If it
-# survives the exact clone stop, C19's final no-active-VPN witness will refuse
-# B4 release and preserve fail-closed safety.
+# Unmanaged residual tunnel/process state is not treated as owned here. If it
+# survives the exact clone stop, the stop transaction's final no-active-VPN
+# witness refuses host-guard release and preserves fail-closed safety.
 mvc24pubd_openvpn_owned_active_observed() {
     (( $# == 0 )) || return 1
     mvc24pub_disconnect_admission_witness || return 1
@@ -614,14 +616,14 @@ mvc24pubd_openvpn_owned_active_observed() {
     (( clone_seen == 1 && wg_seen <= 1 ))
 }
 
-# Public disconnect convergence variant of C19.  The normal C19 entrypoint
-# requires a fully healthy C17/C16 OpenVPN observation because historically it
-# was both a stop operation and a proof that the protected tunnel remained
-# nominal.  Disconnect no longer needs that latter property.  Once public
-# same-boot ownership is authenticated and the exact clone is observed active,
-# this path journals the same C19 intent, proves exact C11/foreign nftables,
-# commits C1, stops only the authenticated clone once, then judges success from
-# the authoritative no-VPN + exact-C1 post-state.
+# Fresh-process convergence variant of the normal OpenVPN stop transaction.
+# The ordinary start-composition entry requires a fully healthy protected OpenVPN
+# observation; disconnect no longer needs that readiness property. Once same-boot
+# public ownership is authenticated and the exact clone is observed active, this
+# path journals the same stop intent, proves the exact protected OUTPUT/foreign
+# nftables state, commits the endpoint-only guard handback, stops only the
+# authenticated clone once, then judges success from the authoritative no-VPN
+# plus exact handback post-state.
 mvc24pubd_stop_openvpn_convergent() {
     (( $# == 0 )) || return 1
     [[ ${MVC24PUBD_STAGE:-} == stopping-openvpn-convergent ]] || return 1
@@ -700,10 +702,11 @@ mvc24pubd_openvpn_absent_observed() {
     return 0
 }
 
-# Adopt an already-absent OpenVPN into the ordinary C19/C23T finalization
-# pipeline. We first prove exact C11, journal a truthful alternative C19 intent,
-# atomically restore exact C1, prove OpenVPN is still absent, and only then mark
-# the session as C1-held/finalization-pending. No NetworkManager down is issued.
+# Adopt an already-absent OpenVPN into the ordinary stop/finalization pipeline.
+# First prove the exact protected OUTPUT state, journal a truthful alternative
+# stop intent, atomically restore the endpoint-only guard, prove OpenVPN is still
+# absent, and only then mark the session as guard-held/finalization-pending. No
+# NetworkManager down is issued.
 mvc24pubd_adopt_openvpn_absence_to_c1() {
     (( $# == 0 )) || return 1
     [[ ${MVC24PUBD_STAGE:-} == adopting-openvpn-absence ]] || return 1
@@ -770,7 +773,9 @@ mvc24gco_public_disconnect_enabled() {
     mvc24pub_disconnect_admission_witness
 }
 
-# Final public-process binding after C23AU.
+# Final aggregate composition binding for the public runtime. This module is
+# sourced after public CONNECT, preserves every earlier admission branch, and
+# adds explicit fresh-process DISCONNECT authority.
 mvc24gco_enabled() {
     (( $# == 0 )) || return 1
     mvc24gco_offline_enabled || mvc24gco_private_live_enabled ||
@@ -843,7 +848,9 @@ mvc24gd4_authority_witness() {
     fi
 }
 
-# Public equivalent of the private-only post-OpenVPN D4 cleanup witness.
+# Final post-OpenVPN WireGuard-cleanup admission witness for this source order.
+# It preserves local-composition behavior, adds fresh public DISCONNECT, and
+# retains same-process public CONNECT cleanup authority.
 mvc24gd4_post_openvpn_cleanup_witness() {
     (( $# == 0 )) || return 1
     if [[ ${MVC24GCU_AUTHORITY:-none} == private-local-console &&

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# C23AT — public v2.4 read-only profile identity/list/status scaffolding.
-# No function in this file mutates NetworkManager, nftables, routes or /run.
-# C23AX corrects real-host profile enumeration and active-session filtering; this module remains read-only.
+# Public read-only saved-profile identity/catalogue and conservative status observation.
+# Resolves exact UUID-backed OpenVPN/WireGuard profile identity, filters active
+# managed VPN rows, and can certify only a clean unmanaged baseline. No function
+# here mutates NetworkManager, nftables, routes or runtime state, or grants
+# lifecycle authority.
 
 mvc24pub_reset() {
     MVC24PUB_WG_UUID=
@@ -163,8 +165,8 @@ mvc24pub_baseline_clean_readonly() {
 }
 
 # Public status remains intentionally conservative. It can certify only a clean
-# baseline. Any v2.4 runtime/guard/active VPN is reported as unverified until
-# the strict public session/transaction observer authenticates it.
+# baseline. Any managed runtime, owned guard or active VPN is reported as
+# unverified until the strict public session/transaction observer authenticates it.
 mvc24pub_status_readonly() {
     (( $# == 0 )) || return 2
     MVC24PUB_STATUS=unverified
