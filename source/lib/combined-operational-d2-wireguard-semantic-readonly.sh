@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# C23AG D2 — narrow READ-ONLY WireGuard source admission for the first
-# physically testable WG+OpenVPN vertical.
+# Shared read-only assessment of a saved WireGuard profile and its current
+# physical-underlay reachability. Public combined, protected-WireGuard and
+# split-WireGuard preflights all consume this assessment; it grants no
+# NetworkManager, nftables or route mutation authority.
 #
-# This is deliberately NOT the historical combined controller and grants no
-# NetworkManager/nft/ip mutation authority. It answers only whether one saved
-# WireGuard profile is simple enough to use directly in the first prototype:
-# fixed interface name, IPv4-only private AllowedIPs, no explicit DNS/default
-# route takeover, and one or more IPv4 transport candidates that currently
-# route over the same physical underlay as the proven C23AE OpenVPN preflight.
+# The supported saved-profile shape is deliberately narrow: one fixed
+# interface name, IPv4-only private AllowedIPs, no explicit DNS/default-route
+# takeover, and bounded IPv4 transport candidates that currently route over
+# the selected physical underlay.
 #
 # Omitted NetworkManager settings are interpreted only where the documented
-# default is safe for this already-constrained profile shape. Hostname peer
-# endpoints are resolved read-only here only to prove present resolvability and
-# physical-route provenance. This preflight answer set grants no later
-# authority: the live dual stage must re-resolve after protected OpenVPN DNS is
-# established, then bind that protected-session answer set to its guard.
+# default is safe for this constrained profile shape. Hostname peer endpoints
+# are resolved read-only to prove present resolvability and physical-route
+# provenance. Combined mode later re-resolves the endpoint after protected
+# OpenVPN DNS is established before deriving live endpoint/firewall authority;
+# standalone WireGuard modes bind one of the already-assessed candidates.
 #
 # Requires: dual-session.sh, wireguard-peers.sh, combined-preflight.sh,
 # combined-networkmanager-backend.sh (read-only validator only).
@@ -157,10 +157,10 @@ mvc24gd2_validate_keyfile() {
     autoconnect=$(mvc24gd2_keyfile_scalar "$file" connection autoconnect) || return 1
     mvc24gd2_false "$autoconnect" || return 1
 
-    # NetworkManager defaults are admitted only where the already-constrained
+    # NetworkManager defaults are admitted only where the constrained
     # profile shape makes them safe. peer-routes defaults true. Auto-default-
     # route defaults are harmless here because /0 AllowedIPs are rejected
-    # below; explicit TRUE remains rejected for the first vertical.
+    # below; explicit TRUE remains rejected by the supported profile model.
     peer_routes=$(mvc24gd2_keyfile_optional_scalar "$file" wireguard peer-routes) || return 1
     [[ -z $peer_routes ]] || mvc24gd2_true "$peer_routes" || return 1
     ip4_auto=$(mvc24gd2_keyfile_optional_scalar "$file" wireguard ip4-auto-default-route) || return 1
@@ -222,8 +222,9 @@ mvc24gd2_validate_keyfile() {
     MVC24GD2_STAGE=keyfile-eligible-hostname-or-numeric-ipv4-private-only
 }
 
-# Live, read-only route/NM binding. The current host is expected to be in the
-# same clean state required by the C23AE OpenVPN --diagnose preflight.
+# Live, read-only route/NetworkManager binding. The current host must still
+# satisfy the clean-underlay assumptions required by the relevant public
+# WireGuard-capable preflight.
 mvc24gd2_assess_saved_profile() {
     (( $# == 2 )) || return 1
     local uuid=$1 underlay=$2 type route ip host port gateway= source= prefix i ep
@@ -240,9 +241,9 @@ mvc24gd2_assess_saved_profile() {
     mvc24gd2_validate_keyfile "$MVC24GD2_KEYFILE" "$uuid" "$underlay" || return 1
 
     # Resolve every source endpoint read-only to prove the current clean-host
-    # resolver and physical route can reach it. These candidates are diagnostic
-    # only; a later protected-running stage must re-resolve through OpenVPN DNS
-    # before deriving any endpoint/firewall authority.
+    # resolver and physical route can reach it. These candidates carry no
+    # mutation authority. Combined mode re-resolves after OpenVPN protection
+    # before deriving its live endpoint/firewall authority.
     MVC24GD2_STAGE=endpoint-resolution
     for ((i=0; i<${#MVC24GD2_ENDPOINT_HOSTS[@]}; i++)); do
         host=${MVC24GD2_ENDPOINT_HOSTS[i]}

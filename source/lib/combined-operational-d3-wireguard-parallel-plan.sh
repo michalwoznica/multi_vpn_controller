@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# C23AH D3 — NON-ADMITTING plan for the first parallel WireGuard+OpenVPN stage.
+# Shared WireGuard profile-shape and pinned-profile helpers plus retained
+# non-mutating planning helpers from the earlier combined-session design.
 #
-# This file grants no host mutation authority. It only constructs and validates:
-#   * one temporary WG keyfile derived from the selected saved source profile,
-#     with a numeric IPv4 peer endpoint and temporary identity;
-#   * one exact /32 physical-underlay endpoint route argument vector; and
-#   * one prospective nft batch extending the physically-proven C23AE guard
-#     with the WG transport endpoint plus profile-derived AllowedIPs.
+# Live callers across combined, protected-WireGuard and split-WireGuard modes
+# reuse the interface/source/private-prefix validation helpers. Combined mode
+# also reuses the pinned temporary-profile writer and guard-parameter validator.
+# The endpoint-route argv planner and prospective parallel-guard batch writer
+# remain non-mutating helpers with no current production coordinator caller.
 #
-# The design is deliberately parallel, NOT WG-over-OpenVPN:
-#   - WG UDP transport is pinned to the physical underlay;
-#   - profile AllowedIPs are admitted only on the WG tunnel;
-#   - ordinary/default traffic remains on the already-protected OpenVPN tunnel;
-#   - FORWARD/bridge remain default-drop for this first host-only vertical.
+# Where combined-mode guard planning is involved, the design is deliberately
+# parallel rather than WG-over-OpenVPN: WG UDP transport stays on the physical
+# underlay, profile AllowedIPs are admitted only on the WG tunnel, and
+# ordinary/default traffic remains owned by the protected OpenVPN tunnel.
+#
+# This module itself grants no host mutation authority.
 #
 # Requires: dual-session.sh, wireguard-peers.sh, combined-preflight.sh,
 # combined-networkmanager-backend.sh, combined-operational-d2-...-readonly.sh.
@@ -39,9 +40,8 @@ mvc24gd3_valid_temp_ifname() {
        $iface != lo && $iface != tun-vpnks ]]
 }
 
-# First dual vertical intentionally accepts exactly one IPv4 local address.
-# This matches a common single-address WireGuard profile style while
-# avoiding assumptions about multi-address source selection until it is needed.
+# The supported WireGuard profile model accepts exactly one IPv4 local
+# address. This avoids ambiguous multi-address source selection.
 mvc24gd3_keyfile_ipv4_source() {
     (( $# == 1 )) || return 1
     local file=$1 raw addr cidr count=0
@@ -95,8 +95,8 @@ mvc24gd3_endpoint_not_captured() {
     done
 }
 
-# Build argv only; do not execute ip. The future live gate may invoke this
-# vector exactly once after publishing an immutable intent.
+# Retained non-mutating route planner: build argv only and never execute ip.
+# There is currently no production coordinator caller for this helper.
 mvc24gd3_prepare_endpoint_route() {
     (( $# == 4 )) || return 1
     local endpoint=$1 underlay=$2 gateway=$3 source=$4
@@ -199,10 +199,11 @@ mvc24gd3_guard_parameters() {
     done
 }
 
-# Prospective exact batch. OUTPUT gets: loopback, pinned OVPN transport,
-# pinned WG transport, unrestricted OpenVPN tunnel egress, and WG egress only
-# to the selected profile's AllowedIPs. Netdev gets ARP plus the two pinned
-# physical transport endpoints. FORWARD/bridge remain untouched/default-drop.
+# Retained prospective combined-mode guard batch. OUTPUT gets loopback,
+# pinned OVPN transport, pinned WG transport, unrestricted OpenVPN tunnel
+# egress, and WG egress only to the selected profile's AllowedIPs. Netdev gets
+# ARP plus both pinned physical transport endpoints. This helper does not
+# commit nftables state and currently has no production coordinator caller.
 mvc24gd3_write_parallel_guard_candidate() {
     (( $# >= 12 )) || return 1
     local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4 ovpn_proto=$5

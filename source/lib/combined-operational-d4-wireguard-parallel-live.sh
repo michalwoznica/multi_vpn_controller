@@ -1,32 +1,33 @@
 #!/usr/bin/env bash
-# C23AI D4 — PRIVATE operational WireGuard stage layered on the physically
-# proven C23AE OpenVPN protected-running state.
+# Combined-session parallel-WireGuard lifecycle plus shared WireGuard runtime
+# primitives reused by the standalone protected and split WireGuard modes.
+# Public CONNECT/DISCONNECT coordinators provide the surrounding authenticated
+# authority; this module's local authority seams remain deny-by-default unless
+# the composition layer overrides them.
 #
-# This is NOT part of the public mvc CLI. Authority is admitted only by
-# the dedicated local-console C23AI driver after C23U has established the
-# protected OpenVPN state under the genuine B2 lock.
-#
-# First vertical only:
+# The currently supported WireGuard shape is deliberately narrow:
 #   * exactly one saved WG peer;
 #   * one WG IPv4 source address;
 #   * hostname or numeric IPv4 peer endpoint;
-#   * RFC1918 IPv4 AllowedIPs, derived from the selected profile;
+#   * RFC1918 IPv4 AllowedIPs derived from the selected profile;
 #   * one temporary root-only NetworkManager keyfile named vpnks-wg;
-#   * one owned endpoint /32 route, proto 186 metric 4240;
-#   * WG transport direct over the physical underlay;
-#   * OpenVPN remains the ordinary/default Internet owner.
+#   * one owned endpoint /32 route, proto 186 metric 4240.
 #
-# Mutation ordering is deliberate:
-#   prepare/load pinned profile -> add owned /32 route -> extend guard -> WG up.
-# The route is installed while the pure C23AE guard still blocks physical WG
-# traffic, so there is no WG-over-OpenVPN activation window.
+# In combined mode, WG transport is pinned directly to the physical underlay
+# while OpenVPN remains the ordinary/default Internet and DNS owner. Startup
+# ordering is deliberate: prepare/load the pinned profile, add the owned /32
+# route while the existing OpenVPN guard still blocks physical WG traffic,
+# extend the guard, then activate WG. This prevents a WG-over-OpenVPN window.
 #
-# Normal teardown:
-#   install profile-derived private unreachable hold routes -> WG down -> prove
-#   down -> restore exact C23AE guard -> delete owned endpoint route -> delete
-#   temporary WG profile -> C19 stops OpenVPN -> remove private hold routes.
-# The hold routes prevent selected WG destinations from falling back through
-# OpenVPN during the D4 -> C19 handoff.
+# Combined teardown installs profile-derived private unreachable hold routes,
+# brings WG down, restores the pure protected-OpenVPN guard, removes the owned
+# endpoint route and temporary WG profile, and retains the private holds until
+# the authenticated OpenVPN stop completes. The holds prevent selected private
+# destinations from falling back through OpenVPN during that handoff.
+#
+# Shared helpers in this file also provide hashing, profile publication,
+# endpoint-route observation/mutation and WG active/down witnesses used by the
+# standalone WireGuard lifecycles; not every helper is combined-mode specific.
 #
 # No blind mutation retry is performed after an ambiguous nft/NM/ip outcome.
 
@@ -148,12 +149,11 @@ mvc24gd4_publish_intent() {
 }
 
 
-# Live C23AI guard candidate adds one property beyond the non-admitting D3
-# preview: every selected WG private prefix is explicitly DROPPED on the
-# OpenVPN tunnel before the ordinary OpenVPN accept. This prevents a private
-# destination from falling back through OpenVPN while WG routes are not yet
-# installed or are being removed. Private destinations are therefore either
-# on vpnks-wg or fail-closed.
+# The live combined-session guard adds an explicit OpenVPN-tunnel DROP for
+# every selected WG private prefix before the ordinary OpenVPN accept. This
+# prevents a private destination from falling back through OpenVPN while WG
+# routes are not yet installed or are being removed. Private destinations are
+# therefore either on vpnks-wg or fail-closed.
 mvc24gd4_write_parallel_guard_candidate() {
     (( $# >= 12 )) || return 1
     local underlay=$1 underlay_source=$2 ovpn_ip=$3 ovpn_port=$4 ovpn_proto=$5
@@ -191,9 +191,10 @@ mvc24gd4_write_parallel_guard_candidate() {
     } > "$out"
 }
 
-# Canonical exact verifier for the C23AI parallel guard candidate. It checks
-# only the three controller-owned tables and requires their complete shape;
-# foreign table preservation is checked separately against B2 prestate.
+# Canonical exact verifier for the live combined-session guard candidate. It
+# checks only the three controller-owned tables and requires their complete
+# shape; foreign table preservation is checked separately against the captured
+# pre-session host-guard state.
 mvc24gd4_parallel_guard_observation() {
     (( $# >= 13 )) || return 1
     local file=$1 underlay=$2 underlay_source=$3 ovpn_ip=$4 ovpn_port=$5 ovpn_proto=$6
@@ -405,10 +406,10 @@ mvc24gd4_prepare_from_preflight() {
     MVC24GD4_STAGE=preflight-bound-no-wireguard-mutation-yet
 }
 
-# Resolve the saved endpoint again after OpenVPN is already protected. The
-# current resolver is therefore the protected OpenVPN DNS path attested by C17.
-# The first bounded answer is selected; the user's current profile has one A
-# record. Multiple-peer/multi-address selection remains future scope.
+# Resolve the saved endpoint again after OpenVPN protection is established.
+# The current resolver therefore runs through the protected OpenVPN DNS path
+# observed by the protected-start sequence. Select the first bounded answer;
+# multi-peer/multi-address selection remains outside the supported model.
 mvc24gd4_resolve_protected_endpoint() {
     (( $# == 0 )) || return 1
     local host port ip prefix
@@ -647,8 +648,8 @@ mvc24gd4_disconnect_wg() {
     rc=$?
     set -e
     MVC24GD4_NM_DOWN_EXIT_STATUS=$rc
-    # Like C19, outcome is based on bounded authoritative post-state, not the
-    # client exit status alone. Never issue a second down command.
+    # Outcome is based on bounded authoritative post-state, not the client
+    # exit status alone. Never issue a second down command.
     mvc24gd4_wg_down_observed && mvc24gd4_private_hold_routes_state full || return 1
     MVC24GD4_STAGE=wireguard-down-parallel-guard-retained-private-hold
 }
@@ -660,11 +661,12 @@ mvc24gd4_write_openvpn_restore_candidate() {
     [[ -f $out && ! -L $out && -O $out && ! -s $out &&
        $(stat -c '%a:%h' -- "$out") == '600:1' ]] || return 1
 
-    # D4 -> C11 handback differs from the original C1 -> C11 transition:
-    # D4 added a WireGuard transport allowance to both inet OUTPUT and the
-    # netdev underlay egress chain. Restore both owner chains atomically so no
-    # stale WG physical-egress exception survives after WG is down. Reuse C1's
-    # exact underlay reconstruction, then append the proven C11 tunnel rule.
+    # Combined-WG teardown must remove the WireGuard transport allowance from
+    # both inet OUTPUT and the netdev underlay egress chain while restoring the
+    # exact protected-OpenVPN policy. Restore both owner chains atomically so no
+    # stale WG physical-egress exception survives after WG is down. Reuse the
+    # endpoint-guard underlay reconstruction, then append the proven OpenVPN
+    # tunnel-egress allowance.
     mvc24gc1_write_batch "$underlay" "$source" "$remote" "$port" "$proto" "$out" || return 1
     printf 'add rule inet mvc_preclone_quarantine output_deny oifname "%s" ip saddr %s accept\n' \
       "$tunnel" "$tun_source" >> "$out"
