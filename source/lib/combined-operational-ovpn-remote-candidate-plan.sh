@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Step 2B2C3F5: pure, read-only source-list -> one explicit candidate proposal.
-# Inputs MUST be stable, typed NM GetSettings already authenticated by caller.
-# NO mutation, network/DNS calls, exported activation authority or profile clone.
-# Requires dual-session.sh / combined-routing-guard.sh for strict endpoints.
+# Read-only OpenVPN remote candidate planning from authenticated typed GetSettings.
+# Validate the complete saved-profile remote list, normalize NetworkManager's
+# transport representation, and select one explicit canonical IPv4:port candidate.
+# No mutation, network/DNS calls, activation authority or profile creation.
 
 mvc24op_candidate_reset() {
     MVC24OP_CANDIDATE_ENDPOINT=''
@@ -14,8 +14,8 @@ mvc24op_candidate_reset() {
 # Args: typed GetSettings JSON, 1-based source-order index.
 # Must validate the ENTIRE list, not just the chosen entry: a malformed later
 # remote must never be silently discarded to construct a misleading plan.
-# The strict v2.4 witness MUST still independently validate a separate
-# controller-owned single-remote saved profile and its effective socket.
+# Later preparation witnesses still independently validate the controller-owned
+# single-remote derivative and its effective endpoint/transport identity.
 mvc24op_candidate_plan() {
     mvc24op_candidate_reset
     (( $# == 2 )) || return 1
@@ -28,7 +28,7 @@ mvc24op_candidate_plan() {
     # Conservative version-specific subset only. Per-entry protocol, separate
     # port and remote-random-hostname are out of scope. NetworkManager's
     # proto-tcp property is normalized as yes=tcp and no/absent=udp.
-    # Remote-random may be enabled in the SOURCE, never in the future derivative.
+    # Remote-random may be enabled in the SOURCE, never in the prepared derivative.
     jq -e '
         .type == "a{sa{sv}}" and
         (.data | type == "array" and length == 1) and

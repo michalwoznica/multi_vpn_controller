@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Step 2B2C3F6 — NON-ADMITTING read-only typed GetSettings projection.
-# Bash/jq only; no GetSecrets, NM write, profile import, nft or network action.
-# This is NOT a NetworkManager loadable keyfile or proof of credential parity.
+# Read-only typed GetSettings projection for the intended temporary OpenVPN
+# derivative. It preserves non-secret source settings except the narrow
+# controller-owned identity, transport and DNS changes verified below.
+# No GetSecrets, NM write, profile import, nft or network action; the projection
+# is not a NetworkManager-loadable profile and does not prove credential parity.
 
 mvc24op_preview_reset() {
     MVC24OP_PREVIEW_AUTH=unassessed
@@ -170,7 +172,7 @@ mvc24op_preview_verify() {
           ) | del(.data[0].connection.timestamp)))
     ' -- "$preview_file" >/dev/null 2>&1
 }
-# Explicit permanent denials: even a perfect preview is no admission witness.
+# Projection helpers never grant mutation or activation authority.
 mvc24op_preview_authorize_nm_write() { return 1; }
 mvc24op_preview_authorize_activation() { return 1; }
 mvc24op_preview_authorize_nft() { return 1; }

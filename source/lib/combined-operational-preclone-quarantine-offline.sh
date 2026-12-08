@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Multi VPN Controller 2.4.x — Agent 4, Step 2B2C3F14.
-# NON-ADMITTING, read-only nft JSON shape checking and reference batch export.
-# No nft invocation, no firewall writes, no GetSecrets, no NM, no activation.
-# Input snapshots are supplied by a TEST. They are not authenticated kernel
-# witnesses, and neither a PASS nor the export grants operational authority.
+# Read-only nftables shape validation and reference-policy export used by the
+# host-guard plan and transaction validators. These helpers inspect supplied JSON
+# snapshots only: no nft invocation, firewall write, NetworkManager mutation,
+# secret access or activation. Snapshot provenance and operational authority are
+# established by the surrounding host-guard scope/lock witnesses, not here.
 
 mvc24op_qg_reset() {
     MVC24OP_QG_FINDING=unverified
@@ -12,9 +12,9 @@ mvc24op_qg_reset() {
     MVC24OP_QG_NAMESPACE_STATUS=unmanaged-external-egress-unsupported
 }
 
-# Snapshot is a private nft -j -n -s list ruleset FILE, not a shell string.
-# An eventual privileged caller must bind snapshots to fixed-root lock and
-# authenticate the actual netns/ruleset; F14 explicitly does neither.
+# Snapshot is a private `nft -j -n -s list ruleset` file, not a shell string.
+# This helper validates its shape but does not authenticate root scope, network
+# namespace, lock ownership or capture provenance; callers own those witnesses.
 mvc24op_qg_preflight_snapshot() {
     mvc24op_qg_reset
     (( $# == 1 )) && [[ -f $1 && ! -L $1 ]] || return 1
@@ -85,9 +85,9 @@ mvc24op_qg_export_reference() {
     cat -- "$1"
 }
 
-# No model outcome may be used to create a clone, modify nft, modify NM, or
-# authorise recovery/disarm. The missing scope/identity/routing witnesses are
-# real production blockers, not optional hardening.
+# No shape-validation or reference-export result grants authority to create a
+# clone, modify nftables or NetworkManager, or authorize recovery/disarm. Required
+# scope, identity and routing witnesses are supplied by higher lifecycle layers.
 mvc24op_qg_authorize_install() { return 1; }
 mvc24op_qg_authorize_clone() { return 1; }
 mvc24op_qg_authorize_activation() { return 1; }
