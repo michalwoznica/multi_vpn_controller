@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# C19 PRIVATE / DEFAULT-DENY: C11 -> C1 guarded OUTPUT handback BEFORE NM down.
-# Release-critical disconnect component; NOT imported by a public or host entry.
-# No DNS writes, no killswitch disarm, no journal removal, no retry after intent.
-# An interrupted transaction must be inspected manually while guard persists.
+# Durable OpenVPN stop transaction under the retained endpoint-pinned bootstrap guard.
+# The local admission seam is deny-by-default; the OpenVPN composition authorizes
+# this transaction only while stopping an authenticated protected session.
+# It hands protected tunnel OUTPUT back to the endpoint guard, records intent
+# before mutation, requests NetworkManager disconnect once, and proves stopped
+# post-state by bounded read-only observation.
+# It deliberately does not release the owned guard, delete the temporary clone,
+# archive journals, or close the controller lock; session finalization owns those.
 
 mvc24gc19_reset() {
     MVC24GC19_ATTEMPTED=no
@@ -20,9 +24,10 @@ mvc24gc19_authorize_traffic() { return 1; }
 mvc24gc19_authorize_secret_export() { return 1; }
 mvc24gc19_runtime() { printf '%s\n' /run/mvc-disconnect; }
 
-# Change ONLY host OUTPUT; restore the exact current C1 host shape: loopback,
-# narrow DHCPv4 client continuity, and the pinned OpenVPN transport endpoint.
-# The inet FORWARD, bridge FORWARD and underlay netdev tables remain untouched.
+# Change only host OUTPUT, restoring the exact endpoint-pinned bootstrap guard:
+# loopback, narrow DHCPv4 client continuity, and the pinned OpenVPN transport
+# endpoint. The inet FORWARD, bridge FORWARD and underlay netdev tables remain
+# untouched.
 mvc24gc19_write_c1_handback() {
     (( $# == 6 )) || return 1
     local iface=$1 source=$2 remote=$3 port=$4 proto=$5 out=$6
@@ -38,8 +43,9 @@ mvc24gc19_write_c1_handback() {
     } > "$out"
 }
 
-# Only accept the original same-boot C13/C7/C1 session, exact pre/post
-# firewall states and unchanged foreign nftables policy.
+# Accept only the original same-boot session bound by the durable output-transition,
+# activation and bootstrap-transition records, with exact pre/post firewall states
+# and unchanged foreign nftables policy.
 mvc24gc19_kernel_witness() {
     (( $# == 3 )) || return 1
     local state=$1 first=$2 second=$3 pre before after
@@ -120,14 +126,14 @@ mvc24gc19_normal_intent_valid() {
       mvc24gc7_nm_owner_valid "${MVC24GC7_NM_OWNER:-}"
 }
 
-# v2.4.1 C24A: an already-published session may lose OpenVPN independently
-# (for example when the Wi-Fi underlay drops and NetworkManager terminates the
-# temporary VPN).  This intent does not claim that C19 stopped OpenVPN.  It
-# records that exact same-boot public ownership was authenticated, OpenVPN was
-# independently observed absent, and the controller issued only the C11 -> C1
-# firewall handback.  C23T may then use the same post-stop finalizer because its
-# hard prerequisites remain identical: no active VPN, exact C1, unchanged
-# foreign policy, exact owned clone identity and the original B2 lock.
+# Already-absent OpenVPN path: a published owned session may lose OpenVPN
+# independently (for example when NetworkManager terminates the temporary VPN
+# after an underlay change). This intent does not claim that this transaction
+# stopped OpenVPN. It records authenticated same-boot public ownership, observed
+# OpenVPN absence, and only the protected-OUTPUT -> endpoint-guard handback.
+# Session finalization may then use the same prerequisites: no active VPN, exact
+# endpoint guard, unchanged foreign policy, exact owned clone identity and the
+# original controller lock.
 mvc24gc19_absent_intent_valid() {
     (( $# == 0 )) || return 1
     local dir boot userns netns mntns c13 c1 marker_kind marker_path marker_sha current_marker_sha
@@ -200,11 +206,11 @@ mvc24gc19_publish_intent() {
     mvc24gc19_intent_valid
 }
 
-# v2.4.1 C24A: publish the one-shot C11 -> C1 handback intent for a
-# same-boot public session whose OpenVPN clone/tunnel has already disappeared.
-# The public marker remains live and is hash-bound into this intent so C23T can
-# later authenticate the same published session without pretending NM stop was
-# issued by C19.
+# Publish the one-shot protected-OUTPUT -> endpoint-guard handback intent for
+# a same-boot public session whose OpenVPN clone/tunnel has already disappeared.
+# The public marker remains live and is hash-bound into this intent so session
+# finalization can authenticate the same published session without pretending
+# this stop transaction issued the NetworkManager disconnect.
 mvc24gc19_publish_absent_intent() {
     (( $# == 2 )) || return 1
     local batch=$1 marker_kind=$2 dir tmp boot userns netns mntns c13 c1 digest marker_path marker_sha
@@ -256,8 +262,9 @@ mvc24gc19_nm_stop() {
 }
 
 # A NetworkManager disconnect request is a one-shot mutation whose command
-# result can be ambiguous. Never retry it. Instead, while exact C1 remains
-# installed, bound only READ-ONLY observation of the authoritative post-state.
+# result can be ambiguous. Never retry it. Instead, while the exact endpoint
+# guard remains installed, bound only read-only observation of authoritative
+# post-state.
 mvc24gc19_disconnect_pause() {
     (( $# == 0 )) || return 1
     sleep 1
@@ -292,9 +299,10 @@ mvc24gc19_observe_disconnect_poststate() {
     return 1
 }
 
-# No public entry point. First atomically remove general tunnel OUTPUT,
-# verify exact C1 twice, THEN (and only then) request NM disconnect once.
-# Never disarm; C1 guard remains installed after NM disconnect.
+# Production stop entrypoint under composition admission. First atomically
+# remove general tunnel OUTPUT, verify the exact endpoint guard twice, then
+# request NetworkManager disconnect once. Never release the guard here; the
+# endpoint guard remains installed for session finalization.
 mvc24gc19_execute_once() {
     (( $# == 0 )) || return 1
     [[ ${MVC24GC19_ATTEMPTED:-no} == no ]] || return 1
@@ -350,7 +358,7 @@ mvc24gc19_execute_once() {
         MVC24GC19_STAGE=c1-quarantine-verified-nm-disconnect-attempted-uncertain
         # Invoke NetworkManager exactly once. Its process exit status is
         # diagnostic evidence, not proof of mutation outcome: classify only
-        # from the authoritative host post-state while C1 remains fail-closed.
+        # from authoritative host post-state while the endpoint guard remains fail-closed.
         local nm_stop_rc
         if mvc24gc19_nm_stop "$MVC24GC7_CLONE_UUID"; then
             nm_stop_rc=0

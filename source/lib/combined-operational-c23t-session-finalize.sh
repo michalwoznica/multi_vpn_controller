@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# C23T PRIVATE / DEFAULT-DENY: normal full-session finalization after C19.
+# Crash-resumable session finalization after the durable OpenVPN stop transaction.
 #
 # Lifecycle:
-#   verified C19 stop with exact C1 guard retained
-#     -> immutable owned-release intent
+#   verified stopped session with the exact endpoint-pinned bootstrap guard retained
+#     -> immutable owned-guard release intent
 #     -> single nft delete attempt, classify by post-state (never blind retry)
 #     -> immutable temporary-clone delete intent
-#     -> single NM delete attempt, classify by read-only presence (never blind retry)
+#     -> single NetworkManager delete attempt, classify by read-only presence
+#        (never blind retry)
 #     -> immutable archive plan
 #     -> archive completed same-boot journals under /run/mvc-completed/<clone>
 #     -> close the original controller lock
 #
-# This module has no public/live admission. The C23R/C23T private composition
-# owns the only admission witness. It never exports secrets and never touches
-# the saved source profile.
+# The local admission seam is deny-by-default. OpenVPN composition authorizes
+# same-process completion and authenticated fresh-process continuation/reconciliation.
+# This module never exports secrets and never touches the saved source profile.
 
 mvc24gc23t_reset() {
     MVC24GC23T_ATTEMPTED=no
@@ -78,8 +79,9 @@ mvc24gc23t_release_batch_valid() {
          ${a[2]} == 'delete table netdev mvc_preclone_underlay' ]]
 }
 
-# Reconstruct the exact C3/C7/C19 identity from immutable same-boot journals.
-# This is deliberately usable from a fresh shell after process interruption.
+# Reconstruct exact bootstrap, activation, output-transition and stop ownership
+# from immutable same-boot journals. This is deliberately usable from a fresh
+# shell after process interruption.
 mvc24gc23t_recover_locked_session() {
     (( $# == 0 )) || return 1
     local dir fd
@@ -99,10 +101,11 @@ mvc24gc23t_recover_locked_session() {
         MVC24GC23T_RECOVERY_DETAIL=c7-activation-journal-unverified
         return 1
     fi
-    # Fresh-process completion recovery has no C11 shell state. Reconstruct
-    # the nonsecret tunnel/source identity from C13's immutable journal using
-    # the existing C15 loader, which then invokes C13's full same-boot/hash/
-    # namespace validator. C19 validation depends on these fields.
+    # Fresh-process completion recovery has no protected-OUTPUT shell state.
+    # Reconstruct the nonsecret tunnel/source identity from the immutable output-
+    # transition journal through the existing transition-state loader, which
+    # invokes the full same-boot/hash/namespace validator. Stop-intent validation
+    # depends on these fields.
     if ! mvc24gc15_load_bound_intent; then
         MVC24GC23T_RECOVERY_DETAIL=c13-bound-tunnel-source-unverified
         return 1
@@ -122,11 +125,12 @@ mvc24gc23t_recover_locked_session() {
       mvc24gb2_lock_valid
 }
 
-# C19 may return after NetworkManager reports the VPN inactive while the
-# pre-session link/route snapshot is not yet restored. Only that topology
-# mismatch is eligible for bounded observation. Session/journal integrity, VPN
-# inactivity and the exact C1/foreign-firewall witness are hard prerequisites:
-# they are never converted into a generic "wait and try again" condition.
+# The stop transaction may return after NetworkManager reports the VPN inactive
+# while current link/route state is still converging. Only that post-session
+# safety condition is eligible for bounded observation. Session/journal integrity,
+# VPN inactivity and the exact endpoint-guard/foreign-firewall witness are hard
+# prerequisites; they are never converted into a generic "wait and try again"
+# condition.
 mvc24gc23t_c1_firewall_witness() {
     (( $# == 0 )) || return 1
     local scratch a b good=1
@@ -147,15 +151,15 @@ mvc24gc23t_c1_firewall_witness() {
 
 # After the same-boot MVC session has been authenticated, teardown no longer
 # requires the current physical-link or IPv4 route topology to reproduce the
-# B2 snapshot.  Those snapshots remain authoritative admission/forensic
-# evidence, but disconnect is a convergence operation and must also succeed if
-# the user changed underlay, has multiple ordinary IPv4 defaults, or currently
-# has no IPv4 default at all.
+# pre-session guard-transaction snapshot. Those snapshots remain authoritative
+# admission/forensic evidence, but disconnect is a convergence operation and
+# must also succeed if the user changed underlay, has multiple ordinary IPv4
+# defaults, or currently has no IPv4 default at all.
 #
 # The post-session network safety invariant is deliberately narrower:
 #   * live link/IPv4 capture must remain observable (for diagnostics only),
 #   * MVC-reserved proto-186/proto-187 routes must be absent,
-#   * IPv6 must still have no default route (policy A), and
+#   * IPv6 must still have no default route, and
 #   * the authenticated transition journals must remain unchanged when the
 #     caller requests that check.
 #
