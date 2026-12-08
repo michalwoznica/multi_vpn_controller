@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# C23BE + C23BF Stage 7 — authenticated reconciliation of an incomplete public
-# OpenVPN start. C7-and-later recovery remains the C23BE path. Stage 7 adds a
-# separate pre-C7 path whose authority comes only from a random, prechecked-
-# absent clone-name intent and (when observed) a UUID binding published before
-# A2 hardening can rename the temporary profile. Every cleanup mutation is
-# preceded by a durable root-owned intent and driven from current observation.
+# Authenticated reconciliation of an incomplete public OpenVPN start.
+# Two ownership paths are supported: a pre-activation-journal clone window
+# authenticated by the public preclone intent plus an optional observed UUID
+# binding, and an activation-owned path authenticated by the durable activation
+# attempt record. If a protected-output transition already exists, its bound
+# intent is authenticated and the guard is handed back before tunnel cleanup.
+# Every cleanup mutation is preceded by a durable root-owned intent and driven
+# from current observation; interrupted retirement resumes from those records.
 
 mvc24pube_reset() {
     MVC24PUBE_STAGE=idle
@@ -149,9 +151,10 @@ mvc24pube_capture_guard_state() {
     fi
 }
 
-# C23BF Stage 7: authenticate and reconcile the pre-C7 clone window. The
-# preclone intent is published by the public A1 hook after a cryptographically
-# random name was proven absent and immediately before the first NM clone write.
+# Authenticate and reconcile the temporary-clone window before a durable
+# activation-attempt record exists. The public clone-creation hook publishes
+# the preclone intent after a cryptographically random name is proven absent
+# and immediately before the first NetworkManager clone write.
 mvc24pube_preclone_intent_valid() {
     (( $# == 0 )) || return 1
     local runtime path boot userns netns mntns tx prepare commit source_sha tmp current_sha
@@ -250,18 +253,20 @@ mvc24pube_preclone_guard_state_locked() {
 mvc24pube_preclone_safety_witness_dir() {
     (( $# == 1 )) || return 1
     local dir=$1
-    # Cleanup convergence does not require the old physical-link/IPv4 B2
-    # topology to return.  Reuse the shared post-session safety witness; the
-    # pre-C7 path has no C3 transition journal to authenticate here.
+    # Cleanup convergence does not require the original physical-link/IPv4
+    # host-guard topology to return. Reuse the shared post-session safety
+    # witness; this pre-activation path has no bootstrap-transition journal to
+    # authenticate here.
     mvc24gc23t_post_session_safety_witness_dir "$dir" no
 }
 
 mvc24pube_preclone_name_lookup() {
     (( $# == 0 )) || return 1
     local uuid='' obj unsaved type tmp inv count names line name_count=0
-    # Once A1 observed a UUID, use that immutable binding because A2 may rename
-    # connection.id to vpnks-ovpn. Before that binding exists, only the random
-    # prechecked-absent raw name can identify an ambiguous clone command.
+    # Once clone creation observed a UUID, use that immutable binding because
+    # temporary-profile hardening may rename connection.id to vpnks-ovpn. Before
+    # that binding exists, only the random prechecked-absent raw name can
+    # identify an ambiguous clone command.
     if [[ -e $(mvc24pube_preclone_binding_path) || -L $(mvc24pube_preclone_binding_path) ]]; then
         mvc24pube_preclone_binding_valid || return 1
         uuid=$MVC24PUBE_PRECLONE_UUID
@@ -367,8 +372,8 @@ mvc24pube_preclone_publish_release_intent() {
     mvc24pube_preclone_guard_state_locked || return 1
     # The release batch is published before its authorizing intent. If a process
     # dies in that narrow publication gap, accept only the exact deterministic
-    # C23T release batch and finish publishing the intent; never regenerate over
-    # an unknown existing file.
+    # session-finalization release batch and finish publishing the intent;
+    # never regenerate over an unknown existing file.
     if [[ -e $batch || -L $batch ]]; then
         [[ -f $batch && ! -L $batch && $(stat -c '%u:%a:%h' -- "$batch") == '0:400:1' ]] || return 1
         mvc24gc23t_release_batch_valid "$batch" || return 1
@@ -488,7 +493,8 @@ mvc24pube_reconcile_pre_c7_locked() {
     release_intent=$(mvc24pube_preclone_release_intent_path) || return 1
     retire_intent=$(mvc24pube_preclone_retire_intent_path) || return 1
 
-    # Before release intent exists, authenticated B2/C1 guard observation is still required.
+    # Before release intent exists, authenticated owned-guard / endpoint-pinned
+    # bootstrap-guard observation is still required.
     # Once release intent is durable, its batch may already have taken effect;
     # resume from current observation rather than demanding the historical guard.
     if [[ ! -e $release_intent && ! -L $release_intent ]]; then
@@ -588,7 +594,8 @@ mvc24pube_prepare_plan_locked() {
     local plan; plan=$(mvc24pube_plan_path) || return 1
     if [[ -e $plan || -L $plan ]]; then
         mvc24pube_plan_valid || return 1
-        # Reconstruct C13-bound tunnel fields if C13 belongs to the plan.
+        # Reconstruct protected-output-transition-bound tunnel fields when that
+        # transition belongs to the cleanup plan.
         [[ $MVC24PUBE_C13_PRESENT == no ]] || mvc24gc15_load_bound_intent || return 1
         return 0
     fi
@@ -638,7 +645,8 @@ mvc24pube_handback_intent_valid() {
     mapfile -t rows < "$intent" || return 1; (( ${#rows[@]} == 6 )) || return 1
     boot=$(cat /proc/sys/kernel/random/boot_id); plan_sha=$(mvc24pube_sha "$plan"); batch_sha=$(mvc24pube_sha "$batch") || return 1
     # Bind the immutable candidate hash and let nft's parser validate the
-    # generated C1 handback syntax; this is not the three-table release batch.
+    # generated endpoint-pinned bootstrap handback syntax; this is not the
+    # three-table release batch.
     [[ ${rows[0]} == mvc-public-early-handback-v1 && ${rows[1]} == state=c11-to-c1-observation-driven &&
        ${rows[2]} == "boot=$boot" && ${rows[3]} == "plan=$plan_sha" && ${rows[4]} == "batch=$batch_sha" &&
        ${rows[5]} == "clone=$MVC24PUBE_CLONE_UUID" ]] && nft --check --file "$batch" >/dev/null 2>&1
@@ -653,7 +661,8 @@ mvc24pube_ensure_c1_guard() {
     intent=$(mvc24pube_handback_intent_path); batch=$(mvc24pube_handback_batch_path) || return 1
     if [[ ! -e $intent && ! -L $intent ]]; then mvc24pube_publish_handback_intent || return 1; fi
     mvc24pube_handback_intent_valid || return 1
-    # This cleanup transform is idempotent from an exact C11 source state.
+    # This cleanup transform is idempotent from an exact protected-output
+    # source state.
     nft --file "$batch" >/dev/null 2>&1 || return 1
     [[ $(mvc24pube_guard_state_now) == c1 ]]
 }
@@ -998,8 +1007,9 @@ mvc24pube_retire_runtime_roots() {
     local intent; intent=$(mvc24pube_retire_intent_path) || return 1
     if [[ ! -e $intent && ! -L $intent ]]; then mvc24pube_publish_retire_intent || return 1; fi
     mvc24pube_retire_intent_valid || return 1
-    # Network cleanup is already complete. Close the B2 descriptor before its
-    # directory is archived; subsequent continuation authenticates exclusively
+    # Network cleanup is already complete. Close the host-guard lock descriptor
+    # before its directory is archived; subsequent continuation authenticates
+    # exclusively
     # from the durable public retirement record and observed clean poststate.
     mvc24gb2_close || return 1
     mvc24pube_retire_archive_continue
@@ -1011,8 +1021,9 @@ mvc24pube_reconcile_incomplete_start_locked() {
     mvc24pube_prepare_plan_locked || return 1
 
     # A prior process may have committed the final guard release and died
-    # before retiring the journals. In that case C1 is intentionally gone;
-    # authenticate the durable release intent and finish from observed state.
+    # before retiring the journals. In that case the endpoint-pinned bootstrap
+    # guard is intentionally gone; authenticate the durable release intent and
+    # finish from observed state.
     if [[ -f $(mvc24pube_release_intent_path) && ! -L $(mvc24pube_release_intent_path) ]] &&
        mvc24pube_release_intent_valid && mvc24pube_owned_tables_absent_now; then
         MVC24PUBE_STAGE=observing-prior-guard-release
