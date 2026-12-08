@@ -25,8 +25,8 @@ mvc24gc9_authorize_disarm() { return 1; }
 mvc24gc9_authorize_traffic() { return 1; }
 mvc24gc9_authorize_secret_export() { return 1; }
 
-# Single uninterrupted root transaction only. Do not stage a second B2/C3
-# bootstrap over an existing or partially written C7 activation attempt.
+# Single uninterrupted root transaction only. Do not start a second guarded
+# bootstrap over an existing or partially written activation attempt.
 # All errors (including lost replies) are terminal for this invocation.
 # Neither failure nor success here changes firewall rules to permit apps.
 mvc24gc9_execute_once() {

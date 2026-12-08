@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Step 2B2C3F8: non-admitting, read-only TLS reference and unrecognised flag
-# preflight. This deliberately NEVER reads file contents, credentials or secrets.
+# Non-admitting, read-only TLS-reference and unrecognised-flag preflight.
+# This deliberately NEVER reads file contents, credentials or secrets.
 # Checks use the caller's privileges and are inherently raceable; the results
 # are observations only, NEVER authority for clone, firewall or activation.
 

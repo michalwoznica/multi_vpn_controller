@@ -203,7 +203,8 @@ mvc24ag2d_observe_host_dns_files_locked() {
 }
 
 # Fixed-path composite observer retained without a current production caller.
-# Live transition logic consumes mvc24ag2d_capture_host_dns through C16/C18.
+# Live output-transition precommit and protected-DNS observers consume
+# mvc24ag2d_capture_host_dns.
 mvc24ag2d_observe_host_dns_locked() {
     (( $# == 6 )) || return 1
     mvc24ag2d_observe_host_dns_files_locked "$@" /etc/resolv.conf /etc/nsswitch.conf

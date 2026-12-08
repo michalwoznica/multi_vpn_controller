@@ -434,7 +434,7 @@ mvc24pub_process_initialize() {
         "$reset" || return 1
     done
 
-    # Monolith-native C4 admission does not use a project source root.
+    # Monolith-native OpenVPN connect preflight does not use a project source root.
     MVC24GC4_SOURCE_ROOT=
 
     [[ ${MVC24GD4_TEMP_NAME:-} == vpnks-wg &&
@@ -452,7 +452,7 @@ mvc24_build_emit_module "${MVC24_BUILD_MODULE_ORDERS[48]}" \
 cat >> "$mvc24_tmp" <<'BASH_STAGE3A_SEAMS'
 # ============================================================================
 # >>> BEGIN C23BN STAGE-3A MONOLITH RUNTIME SEAMS
-# Only project-tree-dependent C4 admission seams are overridden here.
+# Only project-tree-dependent OpenVPN preflight seams are overridden here.
 # Lifecycle functions remain the ordered modular definitions above.
 # ============================================================================
 mvc24mon_recovery_file_identity() {
@@ -547,7 +547,7 @@ mvc24mon_openvpn_source_preview() {
     (( result == 0 ))
 }
 
-# Monolith-specific C4 replacements. They retain the original fail-closed C4
+# Monolith-specific OpenVPN preflight replacements retain the original fail-closed
 # call contract while removing sibling source/tool dependencies.
 mvc24gc4_recovery_installed() {
     (( $# == 0 )) || return 1

@@ -278,7 +278,7 @@ mvc24gc13_execute_once() {
            ${route_now:-} == "${MVC24GC6_ROUTE_SNAPSHOT:-missing}" ]] || success=0
     fi
     # No unrestricted tunnel-bound OUTPUT until DNS is observed twice
-    # under the still-active, endpoint-only C1 guard. This is a read-only
+    # under the still-active endpoint-pinned bootstrap guard. This is a read-only
     # witness, not proof that DNS will stay immutable after the commit.
     if (( success == 1 )); then
         MVC24GC13_DETAIL_STAGE=c18-precommit-dns
@@ -294,7 +294,7 @@ mvc24gc13_execute_once() {
     fi
     if (( success == 1 )); then
         MVC24GC13_DETAIL_STAGE=c18-post-intent-recheck
-        # Recheck the identical DNS/NM/route evidence and C1 guard after
+        # Recheck the identical DNS/NM/route evidence and endpoint-pinned guard after
         # intent sealing, immediately before the SINGLE atomic commit.
         mvc24gc18_recheck_locked &&
           [[ ${MVC24GC18_STAGE:-} == precommit-dns-rechecked-under-c1-no-authority &&
@@ -329,8 +329,8 @@ mvc24gc13_execute_once() {
         MVC24GC13_AUTHORITY=none
         return 0
     fi
-    # Best-effort Stage-9 evidence only. Failure to publish diagnostics MUST
-    # NOT alter the C13 result or cleanup/recovery authority.
+    # Best-effort failure evidence only. Failure to publish diagnostics MUST
+    # NOT alter the output-transition result or cleanup/recovery authority.
     mvc24gc13_publish_failure_diagnostic >/dev/null 2>&1 || :
     return 1
 }

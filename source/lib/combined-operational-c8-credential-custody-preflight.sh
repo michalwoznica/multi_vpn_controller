@@ -63,7 +63,7 @@ mvc24gc8_metadata_policy() {
 mvc24gc8_same_flags() {
     (( $# == 2 )) || return 1
     # Compare only secret-policy flags and authentication type: other profile
-    # fields have already been checked against A3's exact derivative fingerprint.
+    # fields have already been checked against the prepared derivative's exact fingerprint.
     local source_flags clone_flags
     source_flags=$(jq -cS '.data[0].vpn.data.data |
         {"connection-type": .["connection-type"],

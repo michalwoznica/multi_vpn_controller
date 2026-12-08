@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# F10: privilege-scoped observation only. This is not a NetworkManager service
-# or OpenVPN plugin process/namespace/sandbox impersonation. No TLS data opened.
+# Root-privilege-scoped material observation only. This is not a NetworkManager
+# service or OpenVPN plugin process/namespace/sandbox impersonation. No TLS data opened.
 
 mvc24op_root_material_reset() {
     MVC24OP_ROOT_CA=unassessed
@@ -11,7 +11,7 @@ mvc24op_root_material_reset() {
 mvc24op_root_material_observe() {
     mvc24op_root_material_reset
     (( $# == 1 && EUID == 0 )) || return 1
-    # Reuse the F9 conservative pathname traversal (symlinks, component
+    # Reuse the conservative material-path traversal (symlinks, component
     # spelling, missing and nonregular leafs). It already rejects secrets.
     mvc24op_path_triage "$1" || return 1
     case $MVC24OP_TRIAGE_CA in

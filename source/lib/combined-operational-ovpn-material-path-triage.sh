@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Step 2B2C3F9. Independent, non-admitting metadata-only triage.
+# Independent, non-admitting OpenVPN material-path metadata triage.
 # No TLS contents, credential values, paths or identifiers are printed.
 # The result describes caller-visible filesystem state at a moment in time;
 # it is NOT NM/OpenVPN file custody or TLS trust evidence.

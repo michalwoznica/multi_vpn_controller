@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Step 2B2C3F10: explicit-UUID, read-only real NetworkManager saved OpenVPN
-# GetSettings compatibility and sanitised source-shape diagnosis. Never prints raw settings or endpoints.
+# Explicit-UUID, read-only inspection of saved NetworkManager OpenVPN GetSettings
+# compatibility and sanitised source shape. Never prints raw settings or endpoints.
 # Does not authenticate a prepared session or authorise any network mutation.
 set -euo pipefail
 umask 077
@@ -32,8 +32,8 @@ mvc24spf_validate() {
     proto=$(jq -r '.data[0].vpn.data.data["proto-tcp"] // "MISSING"' "$file") || return 1
     random=$(jq -r '.data[0].vpn.data.data["remote-random"] // "no"' "$file") || return 1
     # --run remains strict. --assess-source only classifies whether the saved
-    # representation could serve as *input* to a future controller-owned
-    # single-endpoint profile. It never authorises use of the source as-is.
+    # representation can serve as input to the controller-owned single-endpoint
+    # derivative. It never authorises use of the saved source as-is.
     case $random in
         no) : ;;
         yes)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Step 2B2C3D: read-only host NM owner and selected-underlay evidence bound
-# to ONE authenticated, prepared OpenVPN session under the verified flock.
+# Read-only host NetworkManager-owner and selected-underlay evidence bound to
+# ONE authenticated, prepared OpenVPN session under the verified flock.
 # A success is evidence consistency only; NEVER permission for nft or NM writes.
 # No new parser for NetworkManager nested settings, no profile creation,
 # no DNS, no host runtime repair, no activation and no teardown.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Step 2B2C3F7: read-only saved GetSettings per-credential custody/TLS *reference*
-# metadata. NEVER GetSecrets, stat/open reference files, read private keys, or
+# Read-only saved GetSettings per-credential custody and TLS-reference metadata
+# audit. NEVER GetSecrets, stat/open reference files, read private keys, or
 # grant permission to import, start VPNs, or change firewall.
 
 mvc24op_auth_audit_reset() {

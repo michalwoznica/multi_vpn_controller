@@ -632,7 +632,7 @@ mvc24pubc_cleanup_partial_d4_once() {
        -e $(mvc24pub_wireguard_runtime_root) && ! -L $(mvc24pub_wireguard_runtime_root) ]] || return 1
     MVC24PUBC_STAGE=cleanup-reconciling-partial-wireguard
     # Reuse the fresh-process parser to reconstruct and cross-check the exact
-    # immutable D4 intent against the identities already selected by CONNECT.
+    # immutable combined-WireGuard intent against the identities already selected by CONNECT.
     MVC24PUBD_WG_SOURCE_UUID=$MVC24PUBC_WG_UUID
     MVC24PUBD_WG_TEMP_UUID=$MVC24PUBC_TEMP_UUID
     MVC24PUBD_UNDERLAY=$MVC24PUBC_UNDERLAY
@@ -813,17 +813,19 @@ mvc24pubc_connect_once() {
     MVC24PUBC_STAGE=starting-openvpn
     if ! mvc24gco_start_once "$MVC24PUBC_OVPN_UUID" "$MVC24PUBC_UNDERLAY"; then
         original_failure="openvpn-start-failed-${MVC24GC17_STAGE:-unknown}"
-        # Once C7 exists, the exact temporary clone and C1/C13 ownership are
-        # durably bound. Reconcile that authenticated partial start now.
+        # Once the activation-attempt record exists, the exact temporary clone plus
+        # endpoint-guard/protected-output ownership are durably bound. Reconcile
+        # that authenticated partial start now.
         if mvc24pube_c7_intent_present && mvc24pube_reconcile_incomplete_start_locked; then
             MVC24PUBC_STAGE="${original_failure}-auto-cleaned-baseline"
             mvc24pubc_consume_authority
             return 1
         fi
-        # Stage 7: A1 now publishes an unguessable clone-name intent before the
-        # first NM clone write. If C7 does not exist but that intent does, the
-        # pre-C7 reconciler can authenticate an inactive temporary clone (or its
-        # absence), remove only that owned clone, release B2/C1 and retire state.
+        # Clone creation publishes an unguessable name intent before the first NM
+        # clone write. If no activation-attempt record exists but that intent does,
+        # the pre-activation reconciler can authenticate an inactive temporary clone
+        # (or its absence), remove only that owned clone, release the host/endpoint
+        # guard transaction and retire state.
         if mvc24pube_preclone_intent_present && mvc24pube_reconcile_pre_c7_locked; then
             MVC24PUBC_STAGE="${original_failure}-pre-c7-auto-cleaned-baseline"
             mvc24pubc_consume_authority
@@ -833,9 +835,9 @@ mvc24pubc_connect_once() {
         mvc24pubc_consume_authority
         return 1
     fi
-    # C7 now durably owns the exact clone UUID. Retire the earlier name-only
-    # intent before upgrading the public transaction; a crash after this point
-    # is handled by the existing C23BE prepared+C7 reconciliation path.
+    # The activation-attempt record now durably owns the exact clone UUID. Retire
+    # the earlier name-only intent before upgrading the public transaction; a crash
+    # after this point is handled by the authenticated incomplete-start reconciler.
     if ! mvc24pubc_retire_preclone_intent_after_c7; then
         MVC24PUBC_STAGE=openvpn-preclone-intent-retirement-failed
         if declare -F mvc24pube_reconcile_incomplete_start_locked >/dev/null && mvc24pube_reconcile_incomplete_start_locked; then
@@ -847,7 +849,7 @@ mvc24pubc_connect_once() {
     if ! mvc24pubc_transaction_write openvpn-protected; then
         MVC24PUBC_STAGE=openvpn-protected-transaction-update-failed
         # The protected OpenVPN state is authenticated in this process. Clean it
-        # before returning rather than stranding the caller behind C11.
+        # before returning rather than stranding the caller in protected OpenVPN state.
         MVC24PUBC_TRANSACTION_STATE=openvpn-protected
         if mvc24pubc_cleanup_openvpn_only_once; then
             mvc24pubc_consume_authority
@@ -861,8 +863,8 @@ mvc24pubc_connect_once() {
     MVC24PUBC_STAGE=starting-wireguard
     if ! mvc24gd4_start_once; then
         original_failure="wireguard-start-failed-${MVC24GD4_STAGE:-unknown}"
-        # If D4 failed before publishing its immutable intent, it made no
-        # authenticated WG mutation. This is exactly the C23AY failure class.
+        # If combined WireGuard start failed before publishing its immutable intent,
+        # it made no authenticated WG mutation, so only the OpenVPN side needs cleanup.
         if [[ ! -e $(mvc24pub_wireguard_runtime_root) && ! -L $(mvc24pub_wireguard_runtime_root) ]]; then
             if mvc24pubc_cleanup_openvpn_only_once; then
                 MVC24PUBC_STAGE="${original_failure}-auto-cleaned-baseline"

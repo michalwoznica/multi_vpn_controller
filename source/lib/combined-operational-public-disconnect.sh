@@ -515,12 +515,12 @@ mvc24pubd_load_d4_intent() {
     done
     (( ${#MVC24GD4_ALLOWED_IPS[@]} >= 1 )) || return 1
 
-    # Teardown authority is the immutable same-boot D4 intent plus the
+    # Teardown authority is the immutable same-boot combined-WireGuard intent plus the
     # authenticated public session marker, not the mutable saved source profile.
     # The operator may edit or delete the saved WG profile while MVC is active;
     # that is diagnostically interesting but must not strand authenticated MVC
     # residue. The exact endpoint, temporary UUID/name, underlay binding, WG
-    # source and AllowedIPs required for cleanup were already frozen in D4.
+    # source and AllowedIPs required for cleanup were already frozen in that intent.
     MVC24GD4_SOURCE_FILE=
     MVC24GD4_RUNTIME=$d4_runtime
     MVC24GD4_TEMP_FILE=/run/NetworkManager/system-connections/vpnks-wg.nmconnection
@@ -883,8 +883,9 @@ mvc24gd4_post_openvpn_cleanup_witness() {
 mvc24pubd_reobserve_openvpn_after_wg() {
     (( $# == 0 )) || return 1
     [[ ${MVC24GD4_STAGE:-} == wireguard-residue-removed-openvpn-protected-private-hold ]] || return 1
-    # Reconcile the exact C13/C11 journal and current OpenVPN state after D4 has
-    # restored the pure OpenVPN guard. Proto-187 holds are routing state only.
+    # Reconcile the protected-output transition journal and current OpenVPN state
+    # after combined WireGuard teardown has restored the pure OpenVPN guard.
+    # Proto-187 holds are routing state only.
     mvc24gc15_reconcile_locked || return 1
     [[ ${MVC24GC15_STAGE:-} == c13-intent-present-tunnel-output-policy-reobserved-dns-unverified ]] || return 1
     MVC24GC7_STAGE=active-nm-and-ipv4-observed-bootstrap-only
@@ -895,8 +896,9 @@ mvc24pubd_reobserve_openvpn_after_wg() {
     MVC24GC13_AUTHORITY=none
     MVC24GC17_STAGE=protected-ovpn-stages-observed-no-operational-authority
     MVC24GC17_AUTHORITY=none
-    # Refresh C6 snapshots from the now-pure OpenVPN state, then use C16's
-    # existing bounded DNS observer. It rechecks C13 exact policy itself.
+    # Refresh active-tunnel snapshots from the now-pure OpenVPN state, then use
+    # the bounded protected-DNS observer. It rechecks the exact protected-output
+    # policy itself.
     MVC24GC6_NM_SNAPSHOT=$(mvc24gc6_nm_ipv4_snapshot "$MVC24GC7_CLONE_UUID" "$MVC24GC7_NM_OWNER") || return 1
     MVC24GC6_ROUTE_SNAPSHOT=$(mvc24gc6_kernel_ipv4_snapshot "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" "$MVC24GC3_REMOTE") || return 1
     mvc24gc16_observe_locked || return 1
@@ -1204,7 +1206,7 @@ mvc24pubd_disconnect_once() {
         return 1
     fi
 
-    # Emergency B4 absence is never adopted as normal-disconnect cleanup
+    # Emergency host-guard absence is never adopted as normal-disconnect cleanup
     # authority. The independent recovery tool owns authenticated post-disarm
     # finalization and may retire the failed session separately. The only normal
     # disconnect exception is an interrupted teardown that already published its
@@ -1295,9 +1297,9 @@ mvc24pubd_disconnect_once() {
     fi
 
     if [[ $openvpn_state == absent ]]; then
-        # If this session ever acquired D4/WG state, reconcile that exact
-        # authenticated survivor to C11 + private holds before adopting the
-        # already-absent OpenVPN into C1.
+        # If this session ever acquired combined-WireGuard state, reconcile that
+        # exact authenticated survivor to the protected-output policy plus private
+        # holds before adopting the already-absent OpenVPN into the endpoint guard.
         if [[ ${MVC24PUBD_MARKER_KIND:-none} == active ||
               ${MVC24PUBD_TRANSACTION_STATE:-none} == dual-active-observed ||
               -e $(mvc24pub_wireguard_runtime_root) || -L $(mvc24pub_wireguard_runtime_root) ]]; then
@@ -1326,8 +1328,9 @@ mvc24pubd_disconnect_once() {
         fi
     else
         # Converge any authenticated WG side first, without requiring OpenVPN's
-        # old default route/DNS/tun shape to remain healthy.  End at exact C11
-        # plus full private holds, then stop only the authenticated OpenVPN clone.
+        # old default route/DNS/tun shape to remain healthy. End at the exact
+        # protected-output policy plus full private holds, then stop only the
+        # authenticated OpenVPN clone.
         if [[ ${MVC24PUBD_MARKER_KIND:-none} == active ||
               ${MVC24PUBD_TRANSACTION_STATE:-none} == dual-active-observed ||
               -e $(mvc24pub_wireguard_runtime_root) || -L $(mvc24pub_wireguard_runtime_root) ]]; then

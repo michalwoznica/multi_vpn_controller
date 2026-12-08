@@ -158,8 +158,9 @@ mvc24gc11_candidate_after_c9() {
        ${MVC24GC6_AUTHORITY:-} == none ]] || return 1
     mvc24gb2_root_scope && mvc24gb2_lock_valid || return 1
     # The typed GetSettings capture layer still requires the legacy
-    # MVC24S_LOCK_HELD assertion. C9's dynamically scoped marker ends when C9
-    # returns, but C11 runs later under the same genuine B2 flock. Re-bind the
+    # MVC24S_LOCK_HELD assertion. The parent activation sequence's dynamically
+    # scoped marker ends when that sequence returns, but output-policy planning
+    # runs later under the same genuine host-guard flock. Re-bind the
     # marker only after independently proving that real lock here; the marker
     # itself grants no authority and cannot substitute for the flock witness.
     local MVC24S_LOCK_HELD=1
