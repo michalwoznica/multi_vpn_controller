@@ -6,8 +6,8 @@ P=0 F=0
 pass(){ printf 'PASS: %s\n' "$1"; P=$((P+1)); }
 fail(){ printf 'FAIL: %s\n' "$1" >&2; F=$((F+1)); }
 
-C19=$ROOT/source/lib/combined-operational-c19-protected-openvpn-stop.sh
-C23T=$ROOT/source/lib/combined-operational-c23t-session-finalize.sh
+C19=$ROOT/source/lib/ovpn-stop-transaction.sh
+C23T=$ROOT/source/lib/session-finalization.sh
 DISC=$ROOT/source/lib/combined-operational-public-disconnect.sh
 
 # C19 has two authenticated variants: normal stop and truthful already-absent stop.

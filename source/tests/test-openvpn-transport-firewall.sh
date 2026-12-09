@@ -17,7 +17,7 @@ source "$SOURCE/lib/ovpn-bootstrap-transaction.sh"
 # shellcheck disable=SC1090
 source "$SOURCE/lib/ovpn-output-policy-plan.sh"
 # shellcheck disable=SC1090
-source "$SOURCE/lib/combined-operational-c19-protected-openvpn-stop.sh"
+source "$SOURCE/lib/ovpn-stop-transaction.sh"
 # shellcheck disable=SC1090
 source "$SOURCE/lib/combined-operational-d3-wireguard-parallel-plan.sh"
 # shellcheck disable=SC1090

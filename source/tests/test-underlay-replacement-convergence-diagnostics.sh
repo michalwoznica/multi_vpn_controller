@@ -9,7 +9,7 @@ pass(){ printf 'PASS: %s\n' "$1"; P=$((P+1)); }
 fail(){ printf 'FAIL: %s\n' "$1" >&2; F=$((F+1)); }
 TMP=$(mktemp -d); trap 'rm -rf -- "$TMP"' EXIT
 
-source "$ROOT/source/lib/combined-operational-c23t-session-finalize.sh"
+source "$ROOT/source/lib/session-finalization.sh"
 source "$ROOT/source/lib/combined-operational-public-disconnect.sh"
 source "$ROOT/source/lib/combined-controller-entry.sh"
 
@@ -59,8 +59,8 @@ else
   fail 'journal-integrity failure is fatal and is not converted into a convergence retry'
 fi
 
-if ! grep -Fq 'mvc24gc23t_routes4_nm_connectivity_penalty_equivalent' "$ROOT/source/lib/combined-operational-c23t-session-finalize.sh" &&
-   ! grep -Eq 'links-not-restored|routes4-not-restored' "$ROOT/source/lib/combined-operational-c23t-session-finalize.sh"; then
+if ! grep -Fq 'mvc24gc23t_routes4_nm_connectivity_penalty_equivalent' "$ROOT/source/lib/session-finalization.sh" &&
+   ! grep -Eq 'links-not-restored|routes4-not-restored' "$ROOT/source/lib/session-finalization.sh"; then
   pass 'teardown no longer carries exact old-link/IPv4 restoration policy'
 else
   fail 'teardown no longer carries exact old-link/IPv4 restoration policy'

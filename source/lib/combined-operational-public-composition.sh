@@ -49,8 +49,8 @@ ovpn-output-precommit-witness
 ovpn-output-transition-transaction
 ovpn-output-transition-state-witness
 ovpn-protected-start-sequence
-combined-operational-c19-protected-openvpn-stop
-combined-operational-c23t-session-finalize
+ovpn-stop-transaction
+session-finalization
 MANIFEST
 }
 

@@ -34,8 +34,8 @@ MODULE|029|61b27867d1ea582f25ea51fec4964db9b4b979de9de4f9980423754fa6e8bee3|sour
 MODULE|030|593a8ac7d418d7c4fecfc3a7bc0c20ed2e1dae9d6f006a57fa4daaebd4870ca4|source/lib/ovpn-output-transition-transaction.sh|ordered-runtime-module
 MODULE|031|cd93c6633103ef2f86c962f1e4fd743f99e05c15e50a36f31537b8f0c4eba775|source/lib/ovpn-output-transition-state-witness.sh|ordered-runtime-module
 MODULE|032|9f6119d7bb218224122a20673c157b0a3e55470e7e17a54b89577eed20b79791|source/lib/ovpn-protected-start-sequence.sh|ordered-runtime-module
-MODULE|033|f4dfd052ccf7ac84bfd85809e7f140d3f46f0e690d22f1c2d2ea1f6b6f2e9df1|source/lib/combined-operational-c19-protected-openvpn-stop.sh|ordered-runtime-module
-MODULE|034|e541c19896661d257ecdb6969379ef852a82412e5cba550d20afc8a8b5e78245|source/lib/combined-operational-c23t-session-finalize.sh|ordered-runtime-module
+MODULE|033|f4dfd052ccf7ac84bfd85809e7f140d3f46f0e690d22f1c2d2ea1f6b6f2e9df1|source/lib/ovpn-stop-transaction.sh|ordered-runtime-module
+MODULE|034|e541c19896661d257ecdb6969379ef852a82412e5cba550d20afc8a8b5e78245|source/lib/session-finalization.sh|ordered-runtime-module
 MODULE|035|ede7241b5f2f4b816e290d028cd94cebc785a34cee634397534c0629f89c63e3|source/lib/combined-operational-c4-local-admission.sh|ordered-runtime-module
 MODULE|036|173a0608215b2d72e9aab3de1bbfa95ed8589e93fcf45f913e9d773f3e0d0621|source/lib/combined-preflight.sh|ordered-runtime-module
 MODULE|037|b10fad37b3c5d8b158600a942f99d17b42fb0c223030a48af8ed34158397a0d6|source/lib/combined-networkmanager-backend.sh|ordered-runtime-module
@@ -59,4 +59,4 @@ INTEGRATE|verify|85366d00291bd462083438e9a538c684a2ec83724cf8db0cfac5926488da430
 EXTERNAL_RECOVERY|emergency|7084387e7af49168394dfe0cccf4bc987c3ac7fd54a6c39249c39c049015dc39|source/tools/recover-mvc-host-guard-local.sh|installed=/root/mvc-emergency-rollback;remain-independent;main-help-must-document
 EXTERNAL_RECOVERY|dual|211b68fc610ea8e184ab5ee2f0b8a1b7d79c9389323714dceec2a7ccf05f99cc|source/tools/recover-mvc-dual-local.sh|installed=/root/mvc-dual-recovery;remain-independent;main-help-must-document
 EXCLUDE|loader|8c290fb666bac68614e24e1b8db65d3596b436ce0445c0eaa4bb0fcd87828f58|source/lib/combined-controller-wiring.sh|loader-only;must-not-appear-in-monolith-body
-EXCLUDE|loader|612a39135e98fbbef8dabb7dd925cc26c0dddc089800a40ba56dca9074f1a3a2|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body
+EXCLUDE|loader|a6c0f9fbfb5caea3c1b39a4d2e2a4b57b3ee594a11a2a14c13e54f2f71fb6941|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body

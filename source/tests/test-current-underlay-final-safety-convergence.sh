@@ -12,7 +12,7 @@ B2=$TMP/b2
 mkdir -m 700 -- "$B2"
 
 source "$ROOT/source/lib/combined-operational-host-guard-plan.sh"
-source "$ROOT/source/lib/combined-operational-c23t-session-finalize.sh"
+source "$ROOT/source/lib/session-finalization.sh"
 source "$ROOT/source/lib/combined-operational-wireguard-protected.sh"
 source "$ROOT/source/lib/combined-operational-public-openvpn-early-reconcile.sh"
 
