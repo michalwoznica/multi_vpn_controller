@@ -111,7 +111,7 @@ if mvc24gc3_transition_payload_valid "$c1"; then fail 'C1 parser rejects retired
 sed -i '1s/^invalid-c1-transition-attempt-v0$/mvc-c1-transition-attempt-v1/' "$c1/transition-attempt"
 
 # C7 reader: new activation magic accepted and invalid magic rejected.
-source "$ROOT/source/lib/combined-operational-c7-sameboot-activation-reconciliation.sh"
+source "$ROOT/source/lib/ovpn-activation-transaction.sh"
 c7=$TMP/c7
 mkdir -m 700 "$c7"
 printf 'c1-foundation\n' > "$c1/transition-attempt"

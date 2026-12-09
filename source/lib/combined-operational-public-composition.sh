@@ -37,9 +37,9 @@ combined-operational-ovpn-guarded-prepare
 ovpn-endpoint-guard-transition
 ovpn-preparation-witnesses
 ovpn-bootstrap-transaction
-combined-operational-c5-openvpn-activation
-combined-operational-c6-active-tunnel-observation
-combined-operational-c7-sameboot-activation-reconciliation
+ovpn-nm-activation
+ovpn-active-tunnel-observation
+ovpn-activation-transaction
 combined-operational-c8-credential-custody-preflight
 combined-operational-c14-nm-native-custody
 combined-operational-c9-held-activation-sequence
