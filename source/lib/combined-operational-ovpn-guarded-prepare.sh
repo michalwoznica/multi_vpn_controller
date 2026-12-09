@@ -7,7 +7,7 @@
 # non-secret derivative settings
 # under quarantine, never unattended authentication.
 
-mvc24ga3_reset() {
+ovpn_profile_preparation_reset() {
     MVC24GA3_STAGE=unverified
     MVC24GA3_AUTHORITY=none
     MVC24GA3_STEP=idle
@@ -23,30 +23,30 @@ mvc24ga3_reset() {
 
 # Delegate guard authority to the shared OpenVPN preparation witness. Absence of
 # that binding is a hard denial; this layer never manufactures authority locally.
-mvc24ga3_guard_witness() {
+ovpn_profile_preparation_guard_witness() {
     declare -F mvc24gc2_guard_witness >/dev/null && mvc24gc2_guard_witness
 }
 
 # Read-only NetworkManager callbacks. Require the authenticated held transaction
 # lock, NM owner identity and profile object identity at both ends of a capture.
-mvc24ga3_nm_identity() {
+ovpn_profile_preparation_nm_identity_witness() {
     declare -F mvc24op_session_nm_identity >/dev/null || return 1
     mvc24op_session_nm_identity || return 1
     [[ ${MVC24OP_SESSION_NM_IDENTITY:-} == *'|0' ]]
 }
 
-mvc24ga3_capture_uuid() {
+ovpn_profile_preparation_capture_settings() {
     (( $# == 3 )) || return 1
     local uuid=$1 output=$2 source_kind=$3 reply obj unsaved owner_before owner_after
     [[ $source_kind == saved-source || $source_kind == temporary-clone ]] || return 1
     declare -F mvc24g_call_readonly >/dev/null &&
         declare -F mvc24g_get_property >/dev/null &&
         declare -F mvc24gs_capture_settings >/dev/null &&
-        declare -F mvc24ga_uuid_valid >/dev/null || return 1
-    mvc24ga_uuid_valid "$uuid" || return 1
+        declare -F nm_connection_uuid_valid >/dev/null || return 1
+    nm_connection_uuid_valid "$uuid" || return 1
     [[ -f $output && ! -L $output && -O $output &&
        $(stat -c '%a:%h' -- "$output") == 600:1 && ! -s $output ]] || return 1
-    mvc24ga3_nm_identity || return 1
+    ovpn_profile_preparation_nm_identity_witness || return 1
     owner_before=$MVC24OP_SESSION_NM_IDENTITY
     reply=$(mvc24g_call_readonly org.freedesktop.NetworkManager \
         /org/freedesktop/NetworkManager/Settings \
@@ -67,7 +67,7 @@ mvc24ga3_capture_uuid() {
         .data[0].vpn["service-type"] == {type:"s",data:"org.freedesktop.NetworkManager.openvpn"} and
         (.data[0].vpn|has("secrets")|not)
     ' -- "$output" >/dev/null 2>&1 || return 1
-    mvc24ga3_nm_identity || return 1
+    ovpn_profile_preparation_nm_identity_witness || return 1
     owner_after=$MVC24OP_SESSION_NM_IDENTITY
     [[ $owner_before == "$owner_after" ]] || return 1
     reply=$(mvc24g_call_readonly org.freedesktop.NetworkManager \
@@ -81,15 +81,15 @@ mvc24ga3_capture_uuid() {
         [[ $source_kind != temporary-clone || $unsaved == 'b true' ]]
 }
 
-mvc24ga3_capture_source() { (( $# == 2 )) && mvc24ga3_capture_uuid "$1" "$2" saved-source; }
-mvc24ga3_capture_clone() { (( $# == 2 )) && mvc24ga3_capture_uuid "$1" "$2" temporary-clone; }
+ovpn_profile_preparation_capture_saved_source() { (( $# == 2 )) && ovpn_profile_preparation_capture_settings "$1" "$2" saved-source; }
+ovpn_profile_preparation_capture_temporary_clone() { (( $# == 2 )) && ovpn_profile_preparation_capture_settings "$1" "$2" temporary-clone; }
 
-mvc24ga3_private_empty() {
+ovpn_profile_preparation_empty_private_file_valid() {
     (( $# == 1 )) && [[ -f $1 && ! -L $1 && -O $1 && ! -s $1 ]] &&
         [[ $(stat -c '%a:%h' -- "$1" 2>/dev/null) == 600:1 ]]
 }
 
-mvc24ga3_source_format() {
+ovpn_profile_preparation_saved_source_settings_valid() {
     (( $# == 2 )) || return 1
     local file=$1 uuid=$2
     [[ -s $file && -f $file && ! -L $file && -O $file &&
@@ -112,54 +112,54 @@ mvc24ga3_source_format() {
 
 # Bind the clone and hardening primitives to this preparation owner so both use
 # the same authenticated guard and saved-profile identity witnesses.
-mvc24ga_live_guard_witness() { mvc24ga3_guard_witness; }
-mvc24ga_nm_source_witness() { mvc24ga3_source_witness "$1"; }
-mvc24ga2_guard_witness() { mvc24ga3_guard_witness; }
-mvc24ga2_source_witness() {
+ovpn_temporary_clone_guard_witness() { ovpn_profile_preparation_guard_witness; }
+ovpn_temporary_clone_saved_source_witness() { ovpn_profile_preparation_saved_source_witness "$1"; }
+ovpn_profile_hardening_guard_witness() { ovpn_profile_preparation_guard_witness; }
+ovpn_profile_hardening_saved_source_witness() {
     (( $# == 1 )) && [[ $1 == "${MVC24GA3_SOURCE_FILE:-/nonexistent}" ]] &&
-        mvc24ga3_source_witness "${MVC24GA3_SOURCE_UUID:-}"
+        ovpn_profile_preparation_saved_source_witness "${MVC24GA3_SOURCE_UUID:-}"
 }
-mvc24ga2_capture_readback() { mvc24ga3_capture_clone "$1" "$2"; }
+ovpn_profile_hardening_readback_hook() { ovpn_profile_preparation_capture_temporary_clone "$1" "$2"; }
 
-mvc24ga3_source_witness() {
+ovpn_profile_preparation_saved_source_witness() {
     (( $# == 1 )) || return 1
     [[ $1 == "${MVC24GA3_SOURCE_UUID:-}" && -n $1 &&
        -n ${MVC24GA3_SOURCE_FILE:-} && -n ${MVC24GA3_SCRATCH:-} ]] || return 1
     local scratch=$MVC24GA3_SCRATCH current=$MVC24GA3_SCRATCH/current.json
-    mvc24ga3_guard_witness &&
+    ovpn_profile_preparation_guard_witness &&
         [[ -d $scratch && ! -L $scratch && -O $scratch &&
            $(stat -c %a -- "$scratch") == 700 ]] || return 1
-    mvc24ga3_private_empty "$current" || return 1
-    mvc24ga3_capture_source "$1" "$current" || return 1
-    mvc24ga3_source_format "$current" "$1" &&
+    ovpn_profile_preparation_empty_private_file_valid "$current" || return 1
+    ovpn_profile_preparation_capture_saved_source "$1" "$current" || return 1
+    ovpn_profile_preparation_saved_source_settings_valid "$current" "$1" &&
         cmp -s -- "$current" "$MVC24GA3_SOURCE_FILE" || return 1
     : > "$current" || return 1
-    mvc24ga3_private_empty "$current" && mvc24ga3_guard_witness
+    ovpn_profile_preparation_empty_private_file_valid "$current" && ovpn_profile_preparation_guard_witness
 }
 
-mvc24ga3_execute_locked() {
+ovpn_profile_preparation_execute_locked() {
     (( $# == 1 )) || return 1
     local source_uuid=$1 scratch=$MVC24GA3_SCRATCH item
     MVC24GA3_STEP=initial-guard-nm-identity
-    mvc24ga3_guard_witness && mvc24ga3_nm_identity || return 1
+    ovpn_profile_preparation_guard_witness && ovpn_profile_preparation_nm_identity_witness || return 1
     MVC24GA3_STAGE=source-readonly-preflight
     MVC24GA3_STEP=create-private-evidence-files
     for item in source1 source2 current expected read1 read2; do
         (umask 077; set -C; : > "$scratch/$item.json") || return 1
-        mvc24ga3_private_empty "$scratch/$item.json" || return 1
+        ovpn_profile_preparation_empty_private_file_valid "$scratch/$item.json" || return 1
     done
     MVC24GA3_STEP=source-readback-1
-    mvc24ga3_capture_source "$source_uuid" "$scratch/source1.json" || return 1
+    ovpn_profile_preparation_capture_saved_source "$source_uuid" "$scratch/source1.json" || return 1
     MVC24GA3_STEP=source-readback-2
-    mvc24ga3_capture_source "$source_uuid" "$scratch/source2.json" || return 1
+    ovpn_profile_preparation_capture_saved_source "$source_uuid" "$scratch/source2.json" || return 1
     MVC24GA3_STEP=source-readbacks-byte-stable
     cmp -s -- "$scratch/source1.json" "$scratch/source2.json" || return 1
     MVC24GA3_STEP=source-format
-    mvc24ga3_source_format "$scratch/source1.json" "$source_uuid" || return 1
+    ovpn_profile_preparation_saved_source_settings_valid "$scratch/source1.json" "$source_uuid" || return 1
     MVC24GA3_SOURCE_UUID=$source_uuid
     MVC24GA3_SOURCE_FILE=$scratch/source1.json
     MVC24GA3_STEP=source-witness-before-clone
-    mvc24ga3_source_witness "$source_uuid" || return 1
+    ovpn_profile_preparation_saved_source_witness "$source_uuid" || return 1
     # NetworkManager does not implement connection.autoconnect for VPN
     # profiles; VPN automatic start is expressed through connection.secondaries.
     # The source must still be a typed OpenVPN profile with no secondaries, and
@@ -169,18 +169,18 @@ mvc24ga3_execute_locked() {
     # autoconnect=false.
     MVC24GA3_STAGE=clone-attempted-no-activation-authority
     MVC24GA3_STEP=raw-temporary-clone
-    mvc24ga_clone_temporary_once "$source_uuid" || return 1
+    ovpn_temporary_clone_create_once "$source_uuid" || return 1
     MVC24GA3_STEP=source-witness-after-clone
-    mvc24ga3_source_witness "$source_uuid" || return 1
+    ovpn_profile_preparation_saved_source_witness "$source_uuid" || return 1
     MVC24GA3_STEP=build-expected-derivative
     mvc24op_preview_build "$scratch/source1.json" "$MVC24GA_CLONE_UUID" \
         "$scratch/expected.json" >/dev/null || return 1
     MVC24GA3_STAGE=hardening-attempted-no-activation-authority
     MVC24GA3_STEP=a2-hardening
-    mvc24ga2_harden_once "$scratch/source1.json" "$scratch/expected.json" \
+    ovpn_profile_harden_once "$scratch/source1.json" "$scratch/expected.json" \
         "$scratch/read1.json" "$scratch/read2.json" || return 1
     MVC24GA3_STEP=source-and-guard-witness-after-a2
-    mvc24ga3_source_witness "$source_uuid" && mvc24ga3_guard_witness || return 1
+    ovpn_profile_preparation_saved_source_witness "$source_uuid" && ovpn_profile_preparation_guard_witness || return 1
     MVC24GA3_STEP=a2-state-contract
     [[ ${MVC24GA2_STATE:-} == quarantined-exact-nonsecret-settings-verified &&
        ${MVC24GA2_AUTHORITY:-} == none && ${MVC24GA_AUTHORITY:-} == none ]] || return 1
@@ -208,12 +208,12 @@ mvc24ga3_execute_locked() {
 
 # One-shot. Cleans only its own temporary *read-only evidence*. Never removes
 # an uncertain NM clone or guard. No retry after any NM write was attempted.
-mvc24ga3_prepare_once() {
+ovpn_profile_prepare_once() {
     (( $# == 1 )) || return 1
     [[ ${MVC24GA3_ATTEMPTED:-no} == no ]] || return 1
-    mvc24ga_uuid_valid "$1" || return 1
+    nm_connection_uuid_valid "$1" || return 1
     MVC24GA3_ATTEMPTED=yes
-    mvc24ga3_reset
+    ovpn_profile_preparation_reset
     [[ -d /dev/shm && $(stat -f -c %T /dev/shm) == tmpfs ]] || return 1
     local scratch success=1
     scratch=$(umask 077; mktemp -d /dev/shm/mvc-a3.XXXXXXXX) || return 1
@@ -221,7 +221,7 @@ mvc24ga3_prepare_once() {
        $(stat -c %a -- "$scratch") == 700 ]] || return 1
     MVC24GA3_SCRATCH=$scratch
     local failure_stage=unverified
-    if ! mvc24ga3_execute_locked "$1"; then
+    if ! ovpn_profile_preparation_execute_locked "$1"; then
         success=0
         failure_stage=${MVC24GA3_STAGE:-unverified}
     fi
@@ -255,8 +255,8 @@ mvc24ga3_prepare_once() {
     return 1
 }
 
-mvc24ga3_authorize_activation() { return 1; }
-mvc24ga3_authorize_cleanup() { return 1; }
-mvc24ga3_authorize_guard_release() { return 1; }
-mvc24ga3_authorize_recovery() { return 1; }
-mvc24ga3_authorize_secret_export() { return 1; }
+ovpn_profile_preparation_authorize_activation() { return 1; }
+ovpn_profile_preparation_authorize_cleanup() { return 1; }
+ovpn_profile_preparation_authorize_guard_release() { return 1; }
+ovpn_profile_preparation_authorize_recovery() { return 1; }
+ovpn_profile_preparation_authorize_secret_export() { return 1; }

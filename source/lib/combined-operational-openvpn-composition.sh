@@ -169,7 +169,7 @@ mvc24gco_start_once() {
     [[ ${MVC24GCO_ATTEMPTED:-no} == no ]] || return 1
     mvc24gco_enabled || return 1
     local source_uuid=$1 underlay=$2
-    mvc24ga_uuid_valid "$source_uuid" && mvc24gb1_valid_ifname "$underlay" || return 1
+    nm_connection_uuid_valid "$source_uuid" && mvc24gb1_valid_ifname "$underlay" || return 1
     # Refuse a new session while ANY fixed live-session journal root from an
     # interrupted or incomplete prior session remains. Completed archives under
     # /run/mvc-completed are intentionally permitted.

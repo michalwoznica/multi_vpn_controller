@@ -8,17 +8,17 @@
 # exact non-secret settings parity only; secret custody, TLS and VPN remain
 # unproven.
 
-mvc24ga2_reset() {
+ovpn_profile_hardening_reset() {
     MVC24GA2_STATE=unverified
     MVC24GA2_AUTHORITY=none
     MVC24GA2_STEP=idle
 }
 
-mvc24ga2_guard_witness() { return 1; }
-mvc24ga2_source_witness() { return 1; }
-mvc24ga2_capture_readback() { return 1; }
+ovpn_profile_hardening_guard_witness() { return 1; }
+ovpn_profile_hardening_saved_source_witness() { return 1; }
+ovpn_profile_hardening_readback_hook() { return 1; }
 
-mvc24ga2_private_regular() {
+ovpn_profile_hardening_private_file_valid() {
     (( $# == 1 )) && [[ $1 == /* && -f $1 && ! -L $1 && -O $1 ]] &&
         [[ $(stat -c '%a:%h' -- "$1" 2>/dev/null) == 600:1 ]]
 }
@@ -28,7 +28,7 @@ mvc24ga2_private_regular() {
 # All source content is sensitive metadata and must never be printed/logged.
 # This primitive does not own any of these paths and never removes a clone on
 # failure.
-mvc24ga2_harden_once() {
+ovpn_profile_harden_once() {
     MVC24GA2_STATE=blocked
     MVC24GA2_AUTHORITY=none
     MVC24GA2_STEP=preconditions
@@ -40,18 +40,18 @@ mvc24ga2_harden_once() {
     local item
     declare -A seen=()
     for item in "$source" "$expected" "$first" "$second"; do
-        mvc24ga2_private_regular "$item" || return 1
+        ovpn_profile_hardening_private_file_valid "$item" || return 1
         [[ ! ${seen[$item]+x} ]] || return 1
         seen[$item]=1
     done
     [[ ! -s $first && ! -s $second ]] || return 1
     [[ ${MVC24GA_CLONE_NAME:-} == mvc-prepared-* ]] || return 1
     clone_uuid=${MVC24GA_CLONE_UUID:-}
-    declare -F mvc24ga_uuid_valid >/dev/null &&
+    declare -F nm_connection_uuid_valid >/dev/null &&
         declare -F mvc24op_candidate_plan >/dev/null &&
         declare -F mvc24op_preview_verify >/dev/null &&
         declare -F mvc24op_settings_equal_except_runtime_timestamp >/dev/null &&
-        mvc24ga_uuid_valid "$clone_uuid" || return 1
+        nm_connection_uuid_valid "$clone_uuid" || return 1
     command -v nmcli >/dev/null 2>&1 || return 1
     MVC24GA2_STEP=source-expected-plan
     mvc24op_candidate_plan "$source" 1 || return 1
@@ -70,7 +70,7 @@ mvc24ga2_harden_once() {
            else true end' \
         -- "$source" >/dev/null 2>&1 || return 1
     MVC24GA2_STEP=prewrite-guard-source-witness
-    mvc24ga2_guard_witness && mvc24ga2_source_witness "$source" || return 1
+    ovpn_profile_hardening_guard_witness && ovpn_profile_hardening_saved_source_witness "$source" || return 1
     # A single NetworkManager modify call. +vpn.data changes individual keys;
     # plain vpn.data would replace the whole map (including TLS settings).
     # --temporary prevents intentionally persisting the derivative settings.
@@ -97,11 +97,11 @@ mvc24ga2_harden_once() {
     for output in "$first" "$second"; do
         read_index=$((read_index + 1))
         MVC24GA2_STEP="readback-${read_index}-guard-source-witness"
-        mvc24ga2_guard_witness && mvc24ga2_source_witness "$source" || return 1
+        ovpn_profile_hardening_guard_witness && ovpn_profile_hardening_saved_source_witness "$source" || return 1
         MVC24GA2_STEP="readback-${read_index}-capture"
-        mvc24ga2_capture_readback "$clone_uuid" "$output" || return 1
+        ovpn_profile_hardening_readback_hook "$clone_uuid" "$output" || return 1
         MVC24GA2_STEP="readback-${read_index}-file-shape"
-        mvc24ga2_private_regular "$output" || return 1
+        ovpn_profile_hardening_private_file_valid "$output" || return 1
         MVC24GA2_STEP="readback-${read_index}-parity"
         mvc24op_preview_verify "$source" "$output" "$clone_uuid" "$remote" || return 1
     done
@@ -113,17 +113,17 @@ mvc24ga2_harden_once() {
     MVC24GA2_STEP=readbacks-semantic-stability
     mvc24op_settings_equal_except_runtime_timestamp "$first" "$second" || return 1
     MVC24GA2_STEP=final-guard-source-witness
-    mvc24ga2_guard_witness && mvc24ga2_source_witness "$source" || return 1
+    ovpn_profile_hardening_guard_witness && ovpn_profile_hardening_saved_source_witness "$source" || return 1
     MVC24GA2_STEP=final-expected-parity
-    mvc24ga2_private_regular "$expected" &&
+    ovpn_profile_hardening_private_file_valid "$expected" &&
         mvc24op_preview_verify "$source" "$expected" "$clone_uuid" "$remote" || return 1
     MVC24GA2_STATE=quarantined-exact-nonsecret-settings-verified
     MVC24GA2_AUTHORITY=none
     MVC24GA2_STEP=complete
 }
 
-mvc24ga2_authorize_activation() { return 1; }
-mvc24ga2_authorize_guard_release() { return 1; }
-mvc24ga2_authorize_cleanup() { return 1; }
-mvc24ga2_authorize_recovery() { return 1; }
-mvc24ga2_authorize_secret_export() { return 1; }
+ovpn_profile_hardening_authorize_activation() { return 1; }
+ovpn_profile_hardening_authorize_guard_release() { return 1; }
+ovpn_profile_hardening_authorize_cleanup() { return 1; }
+ovpn_profile_hardening_authorize_recovery() { return 1; }
+ovpn_profile_hardening_authorize_secret_export() { return 1; }

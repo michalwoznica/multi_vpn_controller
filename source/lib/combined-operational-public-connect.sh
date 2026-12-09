@@ -292,7 +292,7 @@ mvc24pubc_publish_preclone_intent() {
        $clone_name =~ ^mvc-prepared-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$ ]] || return 1
     [[ -d $runtime && ! -L $runtime && ! -e $path && ! -L $path ]] || return 1
     mvc24gb2_lock_valid && mvc24gc2_guard_witness || return 1
-    mvc24ga3_nm_identity && [[ $MVC24OP_SESSION_NM_IDENTITY == "$MVC24PUBC_NM_OWNER" ]] || return 1
+    ovpn_profile_preparation_nm_identity_witness && [[ $MVC24OP_SESSION_NM_IDENTITY == "$MVC24PUBC_NM_OWNER" ]] || return 1
     [[ -n ${MVC24GA3_SOURCE_FILE:-} && -f $MVC24GA3_SOURCE_FILE && ! -L $MVC24GA3_SOURCE_FILE ]] || return 1
     source_sha=$(mvc24op_settings_fingerprint "$MVC24GA3_SOURCE_FILE") || return 1
     [[ $source_sha =~ ^[0-9a-f]{64}$ ]] || return 1
@@ -328,10 +328,10 @@ mvc24pubc_publish_preclone_binding() {
     intent=$(mvc24pubc_preclone_intent_path) || return 1
     path=$(mvc24pubc_preclone_binding_path) || return 1
     [[ $source_uuid == "${MVC24PUBC_OVPN_UUID:-}" && $clone_name == "${MVC24PUBC_PRECLONE_NAME:-}" &&
-       $clone_uuid != "$source_uuid" ]] && mvc24ga_uuid_valid "$clone_uuid" || return 1
+       $clone_uuid != "$source_uuid" ]] && nm_connection_uuid_valid "$clone_uuid" || return 1
     [[ -f $intent && ! -L $intent && ! -e $path && ! -L $path ]] || return 1
     mvc24gb2_lock_valid && mvc24gc2_guard_witness || return 1
-    mvc24ga3_nm_identity && [[ $MVC24OP_SESSION_NM_IDENTITY == "$MVC24PUBC_NM_OWNER" ]] || return 1
+    ovpn_profile_preparation_nm_identity_witness && [[ $MVC24OP_SESSION_NM_IDENTITY == "$MVC24PUBC_NM_OWNER" ]] || return 1
     boot=$(cat /proc/sys/kernel/random/boot_id) || return 1
     pre=$(mvc24pubc_hash_file "$intent") || return 1
     tmp=$runtime/.preclone-binding.tmp
@@ -347,8 +347,8 @@ mvc24pubc_publish_preclone_binding() {
 # shared clone adapter defaults these hooks to no-op; this override journals the
 # pre-mutation intent and observed clone UUID for authenticated incomplete-start
 # reconciliation.
-mvc24ga_preclone_intent_hook() { mvc24pubc_publish_preclone_intent "$@"; }
-mvc24ga_postclone_identity_hook() { mvc24pubc_publish_preclone_binding "$@"; }
+ovpn_temporary_clone_prewrite_intent_hook() { mvc24pubc_publish_preclone_intent "$@"; }
+ovpn_temporary_clone_postwrite_identity_hook() { mvc24pubc_publish_preclone_binding "$@"; }
 
 mvc24pubc_retire_preclone_intent_after_c7() {
     (( $# == 0 )) || return 1
@@ -356,7 +356,7 @@ mvc24pubc_retire_preclone_intent_after_c7() {
     path=$(mvc24pubc_preclone_intent_path) || return 1
     [[ -f $path && ! -L $path && ${MVC24PUBC_TRANSACTION_STATE:-none} == prepared-before-mutation ]] || return 1
     mvc24gb2_lock_valid && mvc24gc3_transition_records_valid && mvc24gc7_read_intent || return 1
-    [[ $MVC24GC7_SOURCE_UUID == "$MVC24PUBC_OVPN_UUID" ]] && mvc24ga_uuid_valid "$MVC24GC7_CLONE_UUID" || return 1
+    [[ $MVC24GC7_SOURCE_UUID == "$MVC24PUBC_OVPN_UUID" ]] && nm_connection_uuid_valid "$MVC24GC7_CLONE_UUID" || return 1
     local binding
     binding=$(mvc24pubc_preclone_binding_path) || return 1
     if [[ -e $binding || -L $binding ]]; then

@@ -118,8 +118,8 @@ mvc24gc23t_recover_locked_session() {
     MVC24GC23T_SOURCE_UUID=$MVC24GC7_SOURCE_UUID
     MVC24GC23T_CLONE_UUID=$MVC24GC7_CLONE_UUID
     MVC24GC23T_NM_OWNER=$MVC24GC7_NM_OWNER
-    mvc24ga_uuid_valid "$MVC24GC23T_SOURCE_UUID" &&
-      mvc24ga_uuid_valid "$MVC24GC23T_CLONE_UUID" &&
+    nm_connection_uuid_valid "$MVC24GC23T_SOURCE_UUID" &&
+      nm_connection_uuid_valid "$MVC24GC23T_CLONE_UUID" &&
       [[ $MVC24GC23T_SOURCE_UUID != "$MVC24GC23T_CLONE_UUID" ]] &&
       mvc24gc7_nm_owner_valid "$MVC24GC23T_NM_OWNER" &&
       mvc24gb2_lock_valid
@@ -368,7 +368,7 @@ mvc24gc23t_release_intent_valid() {
        ${rows[4]} == "c1=$c1" && ${rows[5]} == "batch=$batch" &&
        ${rows[6]} == "source=${MVC24GC23T_SOURCE_UUID:-}" &&
        ${rows[7]} == clone=* && ${rows[8]} == nm_owner=* ]] || return 1
-    mvc24ga_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" && mvc24ga_uuid_valid "$clone" && mvc24gc7_nm_owner_valid "$owner" &&
+    nm_connection_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" && nm_connection_uuid_valid "$clone" && mvc24gc7_nm_owner_valid "$owner" &&
       mvc24gc23t_release_batch_valid "$dir/release.nft"
 }
 
@@ -413,7 +413,7 @@ mvc24gc23t_uuid_inventory() {
     LC_ALL=C nmcli --wait 10 --terse --fields UUID connection show </dev/null > "$out" 2>/dev/null || return 1
     while IFS= read -r line || [[ -n $line ]]; do
         [[ -n $line ]] || continue
-        mvc24ga_uuid_valid "$line" || return 1
+        nm_connection_uuid_valid "$line" || return 1
         [[ $line == "${MVC24GC23T_SOURCE_UUID:-}" ]] && source_count=$((source_count + 1))
     done < "$out"
     (( source_count == 1 ))
@@ -422,7 +422,7 @@ mvc24gc23t_uuid_inventory() {
 mvc24gc23t_clone_inventory_count() {
     (( $# == 2 )) || return 1
     local file=$1 uuid=$2 line count=0
-    mvc24ga_uuid_valid "$uuid" || return 1
+    nm_connection_uuid_valid "$uuid" || return 1
     while IFS= read -r line || [[ -n $line ]]; do
         [[ $line == "$uuid" ]] && count=$((count + 1))
     done < "$file"
@@ -430,7 +430,7 @@ mvc24gc23t_clone_inventory_count() {
 }
 
 mvc24gc23t_clone_present() {
-    (( $# == 1 )) && mvc24ga_uuid_valid "$1" && mvc24ga_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" || return 1
+    (( $# == 1 )) && nm_connection_uuid_valid "$1" && nm_connection_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" || return 1
     local tmp count
     tmp=$(umask 077; mktemp /run/mvc-c23t-nm.XXXXXXXX) || return 1
     chmod 600 -- "$tmp" || return 1
@@ -441,7 +441,7 @@ mvc24gc23t_clone_present() {
 }
 
 mvc24gc23t_clone_absent() {
-    (( $# == 1 )) && mvc24ga_uuid_valid "$1" && mvc24ga_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" || return 1
+    (( $# == 1 )) && nm_connection_uuid_valid "$1" && nm_connection_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" || return 1
     local tmp count
     tmp=$(umask 077; mktemp /run/mvc-c23t-nm.XXXXXXXX) || return 1
     chmod 600 -- "$tmp" || return 1
@@ -468,7 +468,7 @@ mvc24gc23t_clone_delete_intent_valid() {
        ${rows[2]} == "boot=$boot" && ${rows[3]} == "release=$release" &&
        ${rows[4]} == "source=${MVC24GC23T_SOURCE_UUID:-}" &&
        ${rows[5]} == clone=* && ${rows[6]} == nm_owner=* ]] || return 1
-    mvc24ga_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" && mvc24ga_uuid_valid "$clone" && mvc24gc7_nm_owner_valid "$owner"
+    nm_connection_uuid_valid "${MVC24GC23T_SOURCE_UUID:-}" && nm_connection_uuid_valid "$clone" && mvc24gc7_nm_owner_valid "$owner"
 }
 
 mvc24gc23t_publish_clone_delete_intent() {
@@ -491,7 +491,7 @@ mvc24gc23t_publish_clone_delete_intent() {
 }
 
 mvc24gc23t_nm_delete() {
-    (( $# == 1 )) && mvc24ga_uuid_valid "$1" || return 1
+    (( $# == 1 )) && nm_connection_uuid_valid "$1" || return 1
     LC_ALL=C nmcli --wait 35 --colors no --terse connection delete uuid "$1" \
       </dev/null >/dev/null 2>&1
 }
@@ -523,7 +523,7 @@ mvc24gc23t_archive_plan_valid() {
        ${rows[4]} == "delete=$del" && ${rows[5]} == source=* &&
        ${rows[6]} == clone=* && ${rows[7]} == "archive=$expected" &&
        $archive == "$expected" ]] || return 1
-    mvc24ga_uuid_valid "$source" && mvc24ga_uuid_valid "$clone" && [[ $source != "$clone" ]] || return 1
+    nm_connection_uuid_valid "$source" && nm_connection_uuid_valid "$clone" && [[ $source != "$clone" ]] || return 1
     MVC24GC23T_SOURCE_UUID=$source
     MVC24GC23T_CLONE_UUID=$clone
     return 0
@@ -569,7 +569,7 @@ mvc24gc23t_archive_continue() {
         # Completion was already moved last; identify the sole matching archive
         # from the session clone retained in memory by normal execution.
         clone=${MVC24GC23T_CLONE_UUID:-}
-        mvc24ga_uuid_valid "$clone" || return 1
+        nm_connection_uuid_valid "$clone" || return 1
         archive="$root/$clone"
         [[ -d $archive/completion && ! -L $archive/completion ]] || return 1
         MVC24GC23T_ARCHIVE=$archive
@@ -684,7 +684,7 @@ mvc24gc23t_reconcile_once() {
         fi
         MVC24GC23T_SOURCE_UUID=$(sed -n '6s/^source=//p' "$dir/archive-plan") || return 1
         clone=$(sed -n '7s/^clone=//p' "$dir/archive-plan") || return 1
-        mvc24ga_uuid_valid "$clone" || return 1
+        nm_connection_uuid_valid "$clone" || return 1
         MVC24GC23T_CLONE_UUID=$clone
         if ! mvc24gc23t_clone_absent "$clone"; then
             MVC24GC23T_STAGE=archive-clone-absence-unproven

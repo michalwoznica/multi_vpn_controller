@@ -64,7 +64,7 @@ mvc24gc3_execute_once() {
     local source_uuid=$1 iface=$2 policy
     policy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../nftables" && pwd)/mvc-preclone-quarantine-offline.nft || return 1
     mvc24gc3_admission_witness && mvc24gb4_scope &&
-        mvc24gb4_no_active_vpn && mvc24ga_uuid_valid "$source_uuid" &&
+        mvc24gb4_no_active_vpn && nm_connection_uuid_valid "$source_uuid" &&
         mvc24gb1_valid_ifname "$iface" || return 1
     [[ ! -e /run/mvc-controller && ! -L /run/mvc-controller ]] || return 1
     MVC24GC3_STAGE=b2-install-attempted-uncertain
@@ -72,7 +72,7 @@ mvc24gc3_execute_once() {
     MVC24GC3_STAGE=quarantine-attestation-required
     mvc24gc2_guard_witness || return 1
     MVC24GC3_STAGE=a3-clone-or-hardening-attempted-uncertain
-    mvc24ga3_prepare_once "$source_uuid" || return 1
+    ovpn_profile_prepare_once "$source_uuid" || return 1
     MVC24GC3_STAGE=quarantine-with-a3-prepared
     mvc24gc2_guard_witness && mvc24gc3_discover_candidate "$iface" || return 1
     mvc24gc2_endpoint_witness "$MVC24GC3_IFACE" "$MVC24GC3_SOURCE" \

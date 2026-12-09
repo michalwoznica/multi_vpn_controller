@@ -137,7 +137,7 @@ mvc24gc7_runtime(){ printf '%s\n' "$c7"; }
 mvc24gb2_runtime(){ printf '%s\n' "$c1"; }
 mvc24gc7_owned_dir(){ [[ $1 == "$c7" ]]; }
 mvc24gc7_owned_file(){ [[ $1 == "$c7/attempt" ]]; }
-mvc24ga_uuid_valid(){ [[ $1 == "$source_uuid" || $1 == "$clone_uuid" ]]; }
+nm_connection_uuid_valid(){ [[ $1 == "$source_uuid" || $1 == "$clone_uuid" ]]; }
 mvc24gc7_nm_owner_valid(){ [[ $1 == ':1.9|123|0' ]]; }
 if mvc24gc7_read_intent; then pass 'C7 parser accepts MVC activation magic'; else fail 'C7 parser accepts MVC activation magic'; fi
 sed -i '1s/^mvc-c7-openvpn-attempt-v1$/invalid-c7-openvpn-attempt-v0/' "$c7/attempt"

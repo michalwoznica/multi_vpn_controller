@@ -103,8 +103,8 @@ COMPARE=$TMP/functions-compare
 : > "$FUNCTIONS"
 while IFS='|' read -r kind order sha rel detail; do
     [[ $kind == MODULE ]] || continue
-    { grep -E '^(function[[:space:]]+)?mvc24[A-Za-z0-9_]+[[:space:]]*\(\)[[:space:]]*\{' "$ROOT/$rel" || true; } |
-        sed -E 's/^(function[[:space:]]+)?(mvc24[A-Za-z0-9_]+)[[:space:]]*\(\).*/\2/' >> "$FUNCTIONS"
+    { grep -E '^(function[[:space:]]+)?(mvc24[A-Za-z0-9_]+|ovpn_[A-Za-z0-9_]+|nm_connection_uuid_valid)[[:space:]]*\(\)[[:space:]]*\{' "$ROOT/$rel" || true; } |
+        sed -E 's/^(function[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*\(\).*/\2/' >> "$FUNCTIONS"
 done < "$MANIFEST"
 sort -u "$FUNCTIONS" -o "$FUNCTIONS"
 grep -Ev '^(mvc24gs_capture_settings|mvc24gb2_batch_valid|mvc24gc3_execute_once|mvc24gwg_policy_file|mvc24gc4_recovery_installed|mvc24gc4_source_preview)$' "$FUNCTIONS" > "$COMPARE"
@@ -143,13 +143,13 @@ fi
 # final module owner. Module-payload parity above then proves the generated
 # artifact has that same final definition owner/content.
 cat > "$TMP/override-owners" <<'OWNERS'
-mvc24ga2_capture_readback|combined-operational-ovpn-guarded-prepare.sh
-mvc24ga2_guard_witness|combined-operational-ovpn-guarded-prepare.sh
-mvc24ga2_source_witness|combined-operational-ovpn-guarded-prepare.sh
-mvc24ga_live_guard_witness|combined-operational-ovpn-guarded-prepare.sh
-mvc24ga_nm_source_witness|combined-operational-ovpn-guarded-prepare.sh
-mvc24ga_postclone_identity_hook|combined-operational-public-connect.sh
-mvc24ga_preclone_intent_hook|combined-operational-public-connect.sh
+ovpn_profile_hardening_readback_hook|combined-operational-ovpn-guarded-prepare.sh
+ovpn_profile_hardening_guard_witness|combined-operational-ovpn-guarded-prepare.sh
+ovpn_profile_hardening_saved_source_witness|combined-operational-ovpn-guarded-prepare.sh
+ovpn_temporary_clone_guard_witness|combined-operational-ovpn-guarded-prepare.sh
+ovpn_temporary_clone_saved_source_witness|combined-operational-ovpn-guarded-prepare.sh
+ovpn_temporary_clone_postwrite_identity_hook|combined-operational-public-connect.sh
+ovpn_temporary_clone_prewrite_intent_hook|combined-operational-public-connect.sh
 mvc24gc13_admission_witness|combined-operational-openvpn-composition.sh
 mvc24gc17_admission_witness|combined-operational-openvpn-composition.sh
 mvc24gc19_admission_witness|combined-operational-openvpn-composition.sh

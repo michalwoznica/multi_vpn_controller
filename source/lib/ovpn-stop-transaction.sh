@@ -122,7 +122,7 @@ mvc24gc19_normal_intent_valid() {
        ${records[9]} == "clone=${MVC24GC7_CLONE_UUID:-}" &&
        ${records[10]} == "nm_owner=${MVC24GC7_NM_OWNER:-}" ]] || return 1
     mvc24gc13_sha_valid "${records[8]#handback_sha=}" &&
-      mvc24ga_uuid_valid "${MVC24GC7_CLONE_UUID:-}" &&
+      nm_connection_uuid_valid "${MVC24GC7_CLONE_UUID:-}" &&
       mvc24gc7_nm_owner_valid "${MVC24GC7_NM_OWNER:-}"
 }
 
@@ -173,7 +173,7 @@ mvc24gc19_absent_intent_valid() {
        ${records[11]} == "marker=$marker_kind" &&
        $current_marker_sha == "$marker_sha" ]] || return 1
     mvc24gc13_sha_valid "${records[8]#handback_sha=}" &&
-      mvc24ga_uuid_valid "${MVC24GC7_CLONE_UUID:-}" &&
+      nm_connection_uuid_valid "${MVC24GC7_CLONE_UUID:-}" &&
       mvc24gc7_nm_owner_valid "${MVC24GC7_NM_OWNER:-}"
 }
 
@@ -256,7 +256,7 @@ mvc24gc19_candidate_matches_intent() {
 }
 
 mvc24gc19_nm_stop() {
-    (( $# == 1 )) && mvc24ga_uuid_valid "$1" || return 1
+    (( $# == 1 )) && nm_connection_uuid_valid "$1" || return 1
     LC_ALL=C nmcli --wait 35 --colors no --terse connection down uuid "$1" \
         </dev/null >/dev/null 2>&1
 }

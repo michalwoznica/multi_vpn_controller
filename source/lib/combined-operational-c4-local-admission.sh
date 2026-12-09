@@ -61,7 +61,7 @@ mvc24gc4_preflight() {
     MVC24GC4_PREFLIGHT_STAGE=attempt-state
     [[ ${MVC24GC4_ATTEMPTED:-no} == no ]] || return 1
     MVC24GC4_PREFLIGHT_STAGE=source-uuid
-    mvc24ga_uuid_valid "$source_uuid" || return 1
+    nm_connection_uuid_valid "$source_uuid" || return 1
     MVC24GC4_PREFLIGHT_STAGE=local-root-scope
     mvc24gb4_scope || return 1
     MVC24GC4_PREFLIGHT_STAGE=no-active-vpn

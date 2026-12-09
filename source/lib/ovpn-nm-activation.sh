@@ -73,7 +73,7 @@ mvc24gc5_prepared_profile_witness() {
        $clone == "${MVC24GA_CLONE_UUID:-x}" && $clone != "$source" &&
        ${MVC24GA3_SOURCE_SHA256:-} =~ ^[a-f0-9]{64}$ &&
        ${MVC24GA3_DERIVATIVE_SHA256:-} =~ ^[a-f0-9]{64}$ ]] || return 1
-    mvc24ga_uuid_valid "$clone" && mvc24ga_uuid_valid "$source" || return 1
+    nm_connection_uuid_valid "$clone" && nm_connection_uuid_valid "$source" || return 1
     [[ -d /dev/shm && $(stat -f -c %T /dev/shm) == tmpfs ]] || return 1
     local dir item h good=1
     dir=$(umask 077; mktemp -d /dev/shm/mvc-c5.XXXXXXXX) || return 1
@@ -82,13 +82,13 @@ mvc24gc5_prepared_profile_witness() {
         (umask 077; set -C; : > "$dir/$item.json") || { good=0; break; }
     done
     if (( good == 1 )); then
-        mvc24ga3_capture_source "$source" "$dir/source1.json" &&
-        mvc24ga3_capture_source "$source" "$dir/source2.json" &&
-        mvc24ga3_capture_clone "$clone" "$dir/clone1.json" &&
-        mvc24ga3_capture_clone "$clone" "$dir/clone2.json" &&
+        ovpn_profile_preparation_capture_saved_source "$source" "$dir/source1.json" &&
+        ovpn_profile_preparation_capture_saved_source "$source" "$dir/source2.json" &&
+        ovpn_profile_preparation_capture_temporary_clone "$clone" "$dir/clone1.json" &&
+        ovpn_profile_preparation_capture_temporary_clone "$clone" "$dir/clone2.json" &&
         mvc24op_settings_equal_except_runtime_timestamp "$dir/source1.json" "$dir/source2.json" &&
         mvc24op_settings_equal_except_runtime_timestamp "$dir/clone1.json" "$dir/clone2.json" &&
-        mvc24ga3_source_format "$dir/source1.json" "$source" &&
+        ovpn_profile_preparation_saved_source_settings_valid "$dir/source1.json" "$source" &&
         mvc24gc2_derivative_format "$dir/clone1.json" "$clone" &&
         mvc24gc5_nm_owned_credential_metadata "$dir/clone1.json" || good=0
     fi
@@ -225,7 +225,7 @@ mvc24gc5_active_witness() {
 # external secret agent interaction occurred.
 mvc24gc5_nm_activate_noninteractive() {
     (( $# == 2 )) || return 1
-    mvc24ga_uuid_valid "$1" && mvc24gb1_valid_ifname "$2" || return 1
+    nm_connection_uuid_valid "$1" && mvc24gb1_valid_ifname "$2" || return 1
     LC_ALL=C nmcli --wait 35 --colors no --terse connection up uuid "$1" \
         ifname "$2" </dev/null >/dev/null 2>&1
 }

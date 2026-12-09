@@ -76,7 +76,7 @@ mvc24pube_context_witness() {
     else
         return 1
     fi
-    mvc24ga_uuid_valid "$MVC24PUBE_SOURCE_UUID" &&
+    nm_connection_uuid_valid "$MVC24PUBE_SOURCE_UUID" &&
       mvc24gb1_valid_ifname "$MVC24PUBE_UNDERLAY" &&
       mvc24gb2_root_scope && mvc24gb2_lock_valid
 }
@@ -104,7 +104,7 @@ mvc24pube_rehydrate_c7_locked() {
        $MVC24GC3_IFACE == "$MVC24PUBE_UNDERLAY" ]] || return 1
     MVC24PUBE_CLONE_UUID=$MVC24GC7_CLONE_UUID
     MVC24PUBE_NM_OWNER=$MVC24GC7_NM_OWNER
-    mvc24ga_uuid_valid "$MVC24PUBE_CLONE_UUID" && mvc24gc7_nm_owner_valid "$MVC24PUBE_NM_OWNER" || return 1
+    nm_connection_uuid_valid "$MVC24PUBE_CLONE_UUID" && mvc24gc7_nm_owner_valid "$MVC24PUBE_NM_OWNER" || return 1
 
     MVC24GA3_PREPARED_SOURCE_UUID=$MVC24GC7_SOURCE_UUID
     MVC24GA3_PREPARED_CLONE_UUID=$MVC24GC7_CLONE_UUID
@@ -188,7 +188,7 @@ mvc24pube_preclone_intent_valid() {
     [[ $source_sha =~ ^[0-9a-f]{64}$ &&
        $MVC24PUBE_PRECLONE_NAME =~ ^mvc-prepared-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$ ]] || return 1
     MVC24PUBE_PRECLONE_TOKEN=${BASH_REMATCH[1]}
-    mvc24ga_uuid_valid "$MVC24PUBE_SOURCE_UUID" && mvc24ga_uuid_valid "$MVC24PUBE_PRECLONE_TOKEN" &&
+    nm_connection_uuid_valid "$MVC24PUBE_SOURCE_UUID" && nm_connection_uuid_valid "$MVC24PUBE_PRECLONE_TOKEN" &&
       mvc24gb1_valid_ifname "$MVC24PUBE_UNDERLAY" && mvc24gc7_nm_owner_valid "$MVC24PUBE_NM_OWNER" || return 1
     if [[ ${MVC24PUBC_AUTHORITY:-none} == public-explicit-connect ]]; then
         [[ $MVC24PUBE_SOURCE_UUID == "${MVC24PUBC_OVPN_UUID:-}" && $MVC24PUBE_UNDERLAY == "${MVC24PUBC_UNDERLAY:-}" ]] || return 1
@@ -199,7 +199,7 @@ mvc24pube_preclone_intent_valid() {
     mvc24op_session_nm_identity && [[ $MVC24OP_SESSION_NM_IDENTITY == "$MVC24PUBE_NM_OWNER" ]] || return 1
     tmp=$(umask 077; mktemp /run/mvc-pube-source.XXXXXXXX) || return 1
     chmod 600 -- "$tmp" || { rm -f -- "$tmp"; return 1; }
-    if ! mvc24ga3_capture_source "$MVC24PUBE_SOURCE_UUID" "$tmp"; then rm -f -- "$tmp"; return 1; fi
+    if ! ovpn_profile_preparation_capture_saved_source "$MVC24PUBE_SOURCE_UUID" "$tmp"; then rm -f -- "$tmp"; return 1; fi
     current_sha=$(mvc24op_settings_fingerprint "$tmp") || { rm -f -- "$tmp"; return 1; }
     rm -f -- "$tmp" || return 1
     [[ $current_sha == "$source_sha" ]]
@@ -216,7 +216,7 @@ mvc24pube_preclone_binding_valid() {
        ${rows[2]} == "boot=$boot" && ${rows[3]} == "preclone=$pre" && ${rows[4]} == "source_uuid=$MVC24PUBE_SOURCE_UUID" &&
        ${rows[5]} == "clone_name=$MVC24PUBE_PRECLONE_NAME" && ${rows[6]} == clone_uuid=* && ${rows[7]} == "nm_owner=$MVC24PUBE_NM_OWNER" ]] || return 1
     MVC24PUBE_PRECLONE_UUID=${rows[6]#clone_uuid=}
-    mvc24ga_uuid_valid "$MVC24PUBE_PRECLONE_UUID" && [[ $MVC24PUBE_PRECLONE_UUID != "$MVC24PUBE_SOURCE_UUID" ]]
+    nm_connection_uuid_valid "$MVC24PUBE_PRECLONE_UUID" && [[ $MVC24PUBE_PRECLONE_UUID != "$MVC24PUBE_SOURCE_UUID" ]]
 }
 
 mvc24pube_preclone_guard_state_locked() {
@@ -283,7 +283,7 @@ mvc24pube_preclone_name_lookup() {
         (( name_count <= 1 )) || return 1
         if (( name_count == 0 )); then MVC24PUBE_PRECLONE_UUID=; MVC24PUBE_PRECLONE_PRESENCE=absent; printf '%s\n' absent; return 0; fi
         uuid=$(LC_ALL=C nmcli --wait 10 -g connection.uuid connection show "$MVC24PUBE_PRECLONE_NAME" </dev/null 2>/dev/null) || return 1
-        [[ $uuid != *$'\n'* && $uuid != "$MVC24PUBE_SOURCE_UUID" ]] && mvc24ga_uuid_valid "$uuid" || return 1
+        [[ $uuid != *$'\n'* && $uuid != "$MVC24PUBE_SOURCE_UUID" ]] && nm_connection_uuid_valid "$uuid" || return 1
         MVC24PUBE_PRECLONE_UUID=$uuid
     fi
     type=$(LC_ALL=C nmcli --wait 10 -g connection.type connection show uuid "$uuid" </dev/null 2>/dev/null) || return 1
@@ -316,7 +316,7 @@ mvc24pube_preclone_delete_intent_valid() {
     [[ ${rows[0]} == mvc-public-preclone-delete-v1 && ${rows[1]} == state=delete-attempt-authorized-once &&
        ${rows[2]} == "boot=$boot" && ${rows[3]} == "preclone=$pre" && ${rows[4]} == "source=$MVC24PUBE_SOURCE_UUID" &&
        ${rows[5]} == "clone_name=$MVC24PUBE_PRECLONE_NAME" && ${rows[6]} == clone_uuid=* && ${rows[7]} == "nm_owner=$MVC24PUBE_NM_OWNER" ]] || return 1
-    MVC24PUBE_PRECLONE_UUID=${rows[6]#clone_uuid=}; mvc24ga_uuid_valid "$MVC24PUBE_PRECLONE_UUID"
+    MVC24PUBE_PRECLONE_UUID=${rows[6]#clone_uuid=}; nm_connection_uuid_valid "$MVC24PUBE_PRECLONE_UUID"
 }
 
 mvc24pube_preclone_publish_delete_intent() {
@@ -418,7 +418,7 @@ mvc24pube_preclone_retire_intent_valid() {
        ${rows[13]} == transition=* && ${rows[14]} == nm_owner=* ]] || return 1
     MVC24PUBE_SOURCE_UUID=${rows[9]#source=}; MVC24PUBE_PRECLONE_NAME=${rows[10]#clone_name=}; token=${rows[11]#token=}; entries=${rows[12]#controller_entries=}; transition=${rows[13]#transition=}; MVC24PUBE_NM_OWNER=${rows[14]#nm_owner=}
     [[ $MVC24PUBE_PRECLONE_NAME == "mvc-prepared-$token" && ( $entries == 8 || $entries == 10 ) ]] || return 1
-    mvc24ga_uuid_valid "$MVC24PUBE_SOURCE_UUID" && mvc24ga_uuid_valid "$token" && mvc24gc7_nm_owner_valid "$MVC24PUBE_NM_OWNER" || return 1
+    nm_connection_uuid_valid "$MVC24PUBE_SOURCE_UUID" && nm_connection_uuid_valid "$token" && mvc24gc7_nm_owner_valid "$MVC24PUBE_NM_OWNER" || return 1
     MVC24PUBE_PRECLONE_TOKEN=$token; MVC24PUBE_PRECLONE_CONTROLLER_ENTRIES=$entries; MVC24PUBE_PRECLONE_TRANSITION_SHA=$transition
     [[ $entries == 8 && $transition == - || $entries == 10 && $transition =~ ^[0-9a-f]{64}$ ]]
 }
@@ -843,7 +843,7 @@ mvc24pube_retire_intent_valid() {
     MVC24PUBE_CLONE_UUID=${rows[10]#clone=}
     MVC24PUBE_UNDERLAY=${rows[11]#underlay=}
     MVC24PUBE_C13_PRESENT=${rows[12]#c13=}
-    mvc24ga_uuid_valid "$MVC24PUBE_SOURCE_UUID" && mvc24ga_uuid_valid "$MVC24PUBE_CLONE_UUID" &&
+    nm_connection_uuid_valid "$MVC24PUBE_SOURCE_UUID" && nm_connection_uuid_valid "$MVC24PUBE_CLONE_UUID" &&
       mvc24gb1_valid_ifname "$MVC24PUBE_UNDERLAY" || return 1
     [[ $MVC24PUBE_C13_PRESENT == yes || $MVC24PUBE_C13_PRESENT == no ]] || return 1
     if [[ ${MVC24PUBC_AUTHORITY:-none} == public-explicit-connect ]]; then

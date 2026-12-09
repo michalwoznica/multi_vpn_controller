@@ -81,7 +81,7 @@ mvc24gc7_read_intent() {
     [[ $hashes == *'|clone_sha='* ]] || return 1
     source_sha=${hashes%%|clone_sha=*}
     clone_sha=${hashes#*|clone_sha=}
-    mvc24ga_uuid_valid "$source_uuid" && mvc24ga_uuid_valid "$clone_uuid" &&
+    nm_connection_uuid_valid "$source_uuid" && nm_connection_uuid_valid "$clone_uuid" &&
        [[ $source_uuid != "$clone_uuid" ]] &&
        mvc24gc7_hash_valid "$source_sha" && mvc24gc7_hash_valid "$clone_sha" &&
        mvc24gc7_nm_owner_valid "${rows[10]#nm_owner=}" || return 1
@@ -103,8 +103,8 @@ mvc24gc7_publish_intent() {
     mvc24gb2_root_scope && mvc24gc7_fixed_b2_runtime &&
        mvc24gc3_transition_records_valid && mvc24gc5_guard_witness && mvc24gc5_prepared_profile_witness || return 1
     mvc24gc7_nm_owner_valid "${MVC24GC5_NM_OWNER:-}" &&
-       mvc24ga_uuid_valid "${MVC24GA3_PREPARED_SOURCE_UUID:-}" &&
-       mvc24ga_uuid_valid "${MVC24GA3_PREPARED_CLONE_UUID:-}" &&
+       nm_connection_uuid_valid "${MVC24GA3_PREPARED_SOURCE_UUID:-}" &&
+       nm_connection_uuid_valid "${MVC24GA3_PREPARED_CLONE_UUID:-}" &&
        mvc24gc7_hash_valid "${MVC24GA3_SOURCE_SHA256:-}" &&
        mvc24gc7_hash_valid "${MVC24GA3_DERIVATIVE_SHA256:-}" || return 1
     mvc24gc7_run_tmpfs || return 1

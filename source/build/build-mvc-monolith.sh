@@ -422,7 +422,7 @@ mvc24pub_process_initialize() {
     local reset
     for reset in \
         mvc24gb1_reset mvc24gb2_reset mvc24gb4_reset \
-        mvc24ga_reset mvc24ga2_reset mvc24ga3_reset \
+        ovpn_temporary_clone_reset ovpn_profile_hardening_reset ovpn_profile_preparation_reset \
         mvc24gc1_reset mvc24gc3_reset mvc24gc4_reset mvc24gc5_reset mvc24gc6_reset \
         mvc24gc7_reset mvc24gc8_reset mvc24gc14_reset mvc24gc9_reset mvc24gc11_reset \
         mvc24gc13_reset mvc24gc15_reset mvc24gc16_reset mvc24gc17_reset mvc24gc18_reset \

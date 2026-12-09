@@ -37,7 +37,7 @@ mvc24gc8_metadata_policy() {
     local snapshot=$1 expected_uuid=$2
     [[ -s $snapshot && -f $snapshot && ! -L $snapshot && -O $snapshot &&
        $(stat -c '%a:%h' -- "$snapshot" 2>/dev/null) == 600:1 ]] || return 1
-    mvc24ga_uuid_valid "$expected_uuid" || return 1
+    nm_connection_uuid_valid "$expected_uuid" || return 1
     jq -e --arg uuid "$expected_uuid" '
         .type == "a{sa{sv}}" and (.data|type == "array" and length == 1) and
         .data[0].connection.uuid == {type:"s",data:$uuid} and
@@ -101,7 +101,7 @@ mvc24gc8_preflight_locked() {
     local item digest success=1 cleanup=1
     source_uuid=${MVC24GA3_PREPARED_SOURCE_UUID:-}
     clone_uuid=${MVC24GA3_PREPARED_CLONE_UUID:-}
-    mvc24ga_uuid_valid "$source_uuid" && mvc24ga_uuid_valid "$clone_uuid" &&
+    nm_connection_uuid_valid "$source_uuid" && nm_connection_uuid_valid "$clone_uuid" &&
         [[ $source_uuid != "$clone_uuid" ]] || return 1
     mvc24op_session_nm_identity || return 1
     owner_before=$MVC24OP_SESSION_NM_IDENTITY
@@ -112,10 +112,10 @@ mvc24gc8_preflight_locked() {
         if ! (umask 077; set -C; : > "$path/$item.json"); then success=0; break; fi
     done
     if (( success == 1 )); then
-        mvc24ga3_capture_source "$source_uuid" "$path/source1.json" &&
-        mvc24ga3_capture_source "$source_uuid" "$path/source2.json" &&
-        mvc24ga3_capture_clone "$clone_uuid" "$path/clone1.json" &&
-        mvc24ga3_capture_clone "$clone_uuid" "$path/clone2.json" &&
+        ovpn_profile_preparation_capture_saved_source "$source_uuid" "$path/source1.json" &&
+        ovpn_profile_preparation_capture_saved_source "$source_uuid" "$path/source2.json" &&
+        ovpn_profile_preparation_capture_temporary_clone "$clone_uuid" "$path/clone1.json" &&
+        ovpn_profile_preparation_capture_temporary_clone "$clone_uuid" "$path/clone2.json" &&
         mvc24op_settings_equal_except_runtime_timestamp "$path/source1.json" "$path/source2.json" &&
         mvc24op_settings_equal_except_runtime_timestamp "$path/clone1.json" "$path/clone2.json" &&
         mvc24gc8_metadata_policy "$path/source1.json" "$source_uuid" &&

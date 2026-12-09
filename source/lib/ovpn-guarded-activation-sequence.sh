@@ -41,7 +41,7 @@ mvc24gc9_execute_once() {
     # admits this sequence only from its authenticated parent start state; the
     # nested bootstrap transaction retains its own distinct admission witness.
     mvc24gc9_admission_witness || return 1
-    mvc24ga_uuid_valid "$source_uuid" && mvc24gb1_valid_ifname "$underlay" &&
+    nm_connection_uuid_valid "$source_uuid" && mvc24gb1_valid_ifname "$underlay" &&
         mvc24gb2_root_scope || return 1
     [[ ${MVC24GC3_ATTEMPTED:-no} == no &&
        ${MVC24GC5_ATTEMPTED:-no} == no &&

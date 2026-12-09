@@ -29,7 +29,7 @@ mvc24gc14_authorize_retry() { return 1; }
 mvc24gc14_connection_flags() {
     (( $# == 1 )) || return 1
     local uuid=$1 raw path flags
-    mvc24ga_uuid_valid "$uuid" || return 1
+    nm_connection_uuid_valid "$uuid" || return 1
     declare -F mvc24g_call_readonly >/dev/null &&
         declare -F mvc24g_get_property >/dev/null || return 1
     raw=$(mvc24g_call_readonly org.freedesktop.NetworkManager \
@@ -60,7 +60,7 @@ mvc24gc14_witness_locked() {
     local source=${MVC24GA3_PREPARED_SOURCE_UUID:-}
     local clone=${MVC24GA3_PREPARED_CLONE_UUID:-}
     local owner source1 source2 clone1 clone2 fs fc
-    mvc24ga_uuid_valid "$source" && mvc24ga_uuid_valid "$clone" &&
+    nm_connection_uuid_valid "$source" && nm_connection_uuid_valid "$clone" &&
         [[ $source != "$clone" ]] || return 1
     mvc24op_session_nm_identity || return 1
     owner=$MVC24OP_SESSION_NM_IDENTITY

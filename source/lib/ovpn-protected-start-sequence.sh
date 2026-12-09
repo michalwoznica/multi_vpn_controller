@@ -42,7 +42,7 @@ mvc24gc17_execute_once() {
     # transition; CLI flags, arguments, environment values, and read-only status
     # cannot grant this authority.
     mvc24gc17_admission_witness || return 1
-    mvc24ga_uuid_valid "$source_uuid" && mvc24gb1_valid_ifname "$underlay" &&
+    nm_connection_uuid_valid "$source_uuid" && mvc24gb1_valid_ifname "$underlay" &&
         mvc24gb2_root_scope || return 1
     # The host-guard flock is acquired by the bootstrap transaction inside the
     # guarded activation sequence; it must not be required before cold start.

@@ -44,7 +44,7 @@ mvc24gc13_publish_failure_diagnostic() {
     local expected_nm observed_nm expected_route observed_route expected_dns observed_dns
     [[ -f /run/mvc-output-transition/attempt && ! -L /run/mvc-output-transition/attempt ]] || return 1
     clone=${MVC24GC7_CLONE_UUID:-}
-    mvc24ga_uuid_valid "$clone" || return 1
+    nm_connection_uuid_valid "$clone" || return 1
     root=$(mvc24gc13_diagnostic_root) || return 1
     [[ $root == /* && $(stat -f -c %T /run) == tmpfs ]] || return 1
     if [[ -e $root || -L $root ]]; then

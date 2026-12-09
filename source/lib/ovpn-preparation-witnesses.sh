@@ -109,8 +109,8 @@ mvc24gc2_endpoint_witness() {
     (( $# == 5 )) || return 1
     local iface=$1 source=$2 remote=$3 port=$4 proto=$5
     declare -F mvc24gc1_parameters >/dev/null &&
-        declare -F mvc24ga3_capture_source >/dev/null &&
-        declare -F mvc24ga3_capture_clone >/dev/null &&
+        declare -F ovpn_profile_preparation_capture_saved_source >/dev/null &&
+        declare -F ovpn_profile_preparation_capture_temporary_clone >/dev/null &&
         declare -F mvc24op_candidate_plan >/dev/null &&
         declare -F mvc24op_settings_fingerprint >/dev/null &&
         declare -F mvc24op_settings_equal_except_runtime_timestamp >/dev/null || return 1
@@ -140,10 +140,10 @@ mvc24gc2_endpoint_witness() {
         (umask 077; set -C; : > "$scratch/$item.json") || { success=0; break; }
     done
     if (( success == 1 )); then
-        mvc24ga3_capture_source "$MVC24GA3_PREPARED_SOURCE_UUID" "$scratch/source1.json" &&
-        mvc24ga3_capture_source "$MVC24GA3_PREPARED_SOURCE_UUID" "$scratch/source2.json" &&
-        mvc24ga3_capture_clone "$MVC24GA3_PREPARED_CLONE_UUID" "$scratch/clone1.json" &&
-        mvc24ga3_capture_clone "$MVC24GA3_PREPARED_CLONE_UUID" "$scratch/clone2.json" || success=0
+        ovpn_profile_preparation_capture_saved_source "$MVC24GA3_PREPARED_SOURCE_UUID" "$scratch/source1.json" &&
+        ovpn_profile_preparation_capture_saved_source "$MVC24GA3_PREPARED_SOURCE_UUID" "$scratch/source2.json" &&
+        ovpn_profile_preparation_capture_temporary_clone "$MVC24GA3_PREPARED_CLONE_UUID" "$scratch/clone1.json" &&
+        ovpn_profile_preparation_capture_temporary_clone "$MVC24GA3_PREPARED_CLONE_UUID" "$scratch/clone2.json" || success=0
     fi
     if (( success == 1 )); then
         hash1=$(mvc24op_settings_fingerprint "$scratch/source1.json") || success=0
@@ -154,7 +154,7 @@ mvc24gc2_endpoint_witness() {
             mvc24op_settings_equal_except_runtime_timestamp "$scratch/clone1.json" "$scratch/clone2.json" || success=0
     fi
     if (( success == 1 )); then
-        mvc24ga3_source_format "$scratch/source1.json" "$MVC24GA3_PREPARED_SOURCE_UUID" &&
+        ovpn_profile_preparation_saved_source_settings_valid "$scratch/source1.json" "$MVC24GA3_PREPARED_SOURCE_UUID" &&
             mvc24gc2_derivative_format "$scratch/clone1.json" "$MVC24GA3_PREPARED_CLONE_UUID" || success=0
         selected=${MVC24OP_CANDIDATE_ENDPOINT:-}
         [[ $selected == "$remote:$port" && ${MVC24OP_CANDIDATE_PROTO:-} == "$proto" ]] || success=0
