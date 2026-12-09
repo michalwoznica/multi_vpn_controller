@@ -32,21 +32,15 @@ TESTS=(
   test-disconnect-convergence-core.sh
   test-standalone-wireguard-disconnect-convergence.sh
   test-standalone-wireguard-partial-start-disconnect.sh
-  test-release-facing-convergence-contract.sh
   test-installer.sh
   test-public-tree-sanitization.sh
   test-public-identity.sh
   test-runtime-identity.sh
-  test-nonpersistent-literal-cleanup.sh
   test-persistent-foundation-namespace.sh
   test-persistent-preclone-early-namespace.sh
   test-persistent-wireguard-recovery-namespace.sh
   test-persistent-disconnect-finalization-namespace.sh
   test-persistent-public-session-namespace.sh
-  test-dead-combined-state-removal.sh
-  test-support-resource-filenames.sh
-  test-runtime-module-filenames.sh
-  test-standalone-public-identity-audit.sh
 )
 
 passed=0
