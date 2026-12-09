@@ -40,9 +40,9 @@ ovpn-bootstrap-transaction
 ovpn-nm-activation
 ovpn-active-tunnel-observation
 ovpn-activation-transaction
-combined-operational-c8-credential-custody-preflight
-combined-operational-c14-nm-native-custody
-combined-operational-c9-held-activation-sequence
+ovpn-credential-metadata-preflight
+ovpn-profile-persistence-witness
+ovpn-guarded-activation-sequence
 combined-operational-c11-tunnel-egress-candidate
 combined-operational-c16-protected-dns-acceptance
 combined-operational-c18-precommit-dns-gate
