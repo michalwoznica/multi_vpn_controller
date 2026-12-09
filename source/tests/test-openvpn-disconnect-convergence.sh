@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+source "$HERE/test-lib-private-runtime.sh"
+mvc_test_enter_private_runtime "$HERE/test-openvpn-disconnect-convergence.sh"
 cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
 export MVC24E_CODE_ROOT=$PWD
 source lib/combined-operational-public-composition.sh

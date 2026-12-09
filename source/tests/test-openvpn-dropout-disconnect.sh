@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+source "$HERE/test-lib-private-runtime.sh"
+mvc_test_enter_private_runtime "$HERE/test-openvpn-dropout-disconnect.sh"
 cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
 export MVC24E_CODE_ROOT=$PWD
 source lib/combined-operational-public-composition.sh
@@ -86,14 +89,11 @@ mkdir -m 700 /run/mvc-public-session /run/mvc-controller /run/mvc-output-transit
 printf 'marker\n' > /run/mvc-public-session/active; chmod 400 /run/mvc-public-session/active
 printf 'c1\n' > /run/mvc-controller/transition-attempt; chmod 400 /run/mvc-controller/transition-attempt
 printf 'c13\n' > /run/mvc-output-transition/attempt; chmod 400 /run/mvc-output-transition/attempt
-B=$(mktemp /dev/shm/c24a-batch.XXXXXX); chmod 600 "$B"; printf 'batch\n' > "$B"
+B=$(mktemp /run/c24a-batch.XXXXXX); chmod 600 "$B"; printf 'batch\n' > "$B"
 MVC24GC7_CLONE_UUID=22222222-2222-4222-8222-222222222222
 MVC24GC7_NM_OWNER=':1.7|100|0'
 mvc24gb2_root_scope(){ return 0; }; mvc24gb2_lock_valid(){ return 0; }
 mvc24gc3_transition_records_valid(){ return 0; }; mvc24gc13_intent_valid(){ return 0; }
-# Container /run is overlayfs; emulate only the production tmpfs host fact.
-eval "$(declare -f stat | sed '1s/^stat /c24a_old_stat /')" 2>/dev/null || true
-stat(){ if [[ $# -eq 4 && $1 == -f && $2 == -c && $3 == %T && $4 == /run ]]; then printf 'tmpfs\n'; else command stat "$@"; fi; }
 mvc24gc19_publish_absent_intent "$B" active && mvc24gc19_intent_valid && pass truthful-openvpn-absent-c19-intent-publishes-and-validates || fail absent-intent-valid
 printf 'tamper\n' >> /run/mvc-public-session/active
 ! mvc24gc19_intent_valid && pass c19-absent-intent-rejects-public-marker-tamper || fail absent-intent-tamper
