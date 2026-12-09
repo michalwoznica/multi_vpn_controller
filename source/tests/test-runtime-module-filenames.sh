@@ -21,9 +21,9 @@ modules=(
     combined-operational-public-composition.sh
     combined-operational-public-connect.sh
     combined-operational-public-disconnect.sh
-    combined-operational-public-openvpn-early-reconcile.sh
+    ovpn-incomplete-start-reconciliation.sh
     combined-operational-public-readonly.sh
-    combined-operational-public-reconcile.sh
+    wg-parallel-reconciliation.sh
     combined-operational-wireguard-protected.sh
     combined-operational-wireguard-split.sh
 )
@@ -44,7 +44,7 @@ manifest=$ROOT/source/build/monolith-runtime.manifest
 
 manifest_count=$(
     grep -Ec \
-        'source/lib/(combined-operational-public-(composition|connect|disconnect|openvpn-early-reconcile|readonly|reconcile)|combined-operational-wireguard-(protected|split))\.sh' \
+        'source/lib/(combined-operational-public-(composition|connect|disconnect|readonly)|combined-operational-wireguard-(protected|split)|ovpn-incomplete-start-reconciliation|wg-parallel-reconciliation)\.sh' \
         "$manifest" || true
 )
 

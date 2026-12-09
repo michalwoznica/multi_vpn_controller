@@ -14,7 +14,7 @@ mkdir -m 700 -- "$B2"
 source "$ROOT/source/lib/combined-operational-host-guard-plan.sh"
 source "$ROOT/source/lib/session-finalization.sh"
 source "$ROOT/source/lib/combined-operational-wireguard-protected.sh"
-source "$ROOT/source/lib/combined-operational-public-openvpn-early-reconcile.sh"
+source "$ROOT/source/lib/ovpn-incomplete-start-reconciliation.sh"
 
 cat > "$B2/links.json" <<'JSON'
 [{"ifindex":3,"ifname":"test-wlan0","flags":["BROADCAST","MULTICAST","UP","LOWER_UP"],"mtu":1500}]

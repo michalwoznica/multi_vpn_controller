@@ -40,13 +40,13 @@ MODULE|035|ede7241b5f2f4b816e290d028cd94cebc785a34cee634397534c0629f89c63e3|sour
 MODULE|036|173a0608215b2d72e9aab3de1bbfa95ed8589e93fcf45f913e9d773f3e0d0621|source/lib/combined-preflight.sh|ordered-runtime-module
 MODULE|037|b10fad37b3c5d8b158600a942f99d17b42fb0c223030a48af8ed34158397a0d6|source/lib/combined-networkmanager-backend.sh|ordered-runtime-module
 MODULE|038|ebd8f0a2b7091cf3fbaf95e86cdd318d72af25207f45c19e903c0e96f6fa2851|source/lib/combined-operational-openvpn-composition.sh|ordered-runtime-module
-MODULE|039|654e51b7592fdfeaae50cd78a55070f8989de8400dac4e48295af8204fb18ac6|source/lib/combined-operational-d2-wireguard-semantic-readonly.sh|ordered-runtime-module
+MODULE|039|654e51b7592fdfeaae50cd78a55070f8989de8400dac4e48295af8204fb18ac6|source/lib/wg-saved-profile-assessment.sh|ordered-runtime-module
 MODULE|040|dc6cea9f6766aa58f6bbc108928b9bc8a7c4b667f3f2e4ea4ec9b9b0c33965c5|source/lib/combined-operational-d3-wireguard-parallel-plan.sh|ordered-runtime-module
 MODULE|041|553d7dc1437eb49523be77431af1d67089c0789ff69a1e9647f7e95faef2fc24|source/lib/combined-operational-d4-wireguard-parallel-live.sh|ordered-runtime-module
 MODULE|042|ac401447151763f867b80395f9f5ba0b2736732d2ead1f3d2396c7209dd6a0c8|source/lib/combined-operational-wireguard-protected.sh|ordered-runtime-module
 MODULE|043|d60c391dc99da1b964dd98fce119c8a27ca050e7e896c48d3a909c7adfdac8a4|source/lib/combined-operational-wireguard-split.sh|ordered-runtime-module
-MODULE|044|b199a21faa81effdf6889ccf038783185d3981f00865c240df83bce0073d6346|source/lib/combined-operational-public-reconcile.sh|ordered-runtime-module
-MODULE|045|fd309d346f1249b1d6c52bdc479d37fd81faa137472de1e38d3e43762e13fe2c|source/lib/combined-operational-public-openvpn-early-reconcile.sh|ordered-runtime-module
+MODULE|044|b199a21faa81effdf6889ccf038783185d3981f00865c240df83bce0073d6346|source/lib/wg-parallel-reconciliation.sh|ordered-runtime-module
+MODULE|045|fd309d346f1249b1d6c52bdc479d37fd81faa137472de1e38d3e43762e13fe2c|source/lib/ovpn-incomplete-start-reconciliation.sh|ordered-runtime-module
 MODULE|046|d65517395757dcbeb6a61a6998d1e09eb2ae3ff225a17158578cf9fc3d5780cc|source/lib/combined-operational-public-readonly.sh|ordered-runtime-module
 MODULE|047|cc1de6302a9d5b79944b48111ac18ce4e8ffaa2049323a7f2b13d1da0725ef58|source/lib/combined-operational-public-connect.sh|ordered-runtime-module
 MODULE|048|60b859e845161fb80d1bb944cc0bda51af8109681b316c9e76d5fd3225c1aaa7|source/lib/combined-operational-public-disconnect.sh|ordered-runtime-module
@@ -59,4 +59,4 @@ INTEGRATE|verify|85366d00291bd462083438e9a538c684a2ec83724cf8db0cfac5926488da430
 EXTERNAL_RECOVERY|emergency|7084387e7af49168394dfe0cccf4bc987c3ac7fd54a6c39249c39c049015dc39|source/tools/recover-mvc-host-guard-local.sh|installed=/root/mvc-emergency-rollback;remain-independent;main-help-must-document
 EXTERNAL_RECOVERY|dual|211b68fc610ea8e184ab5ee2f0b8a1b7d79c9389323714dceec2a7ccf05f99cc|source/tools/recover-mvc-dual-local.sh|installed=/root/mvc-dual-recovery;remain-independent;main-help-must-document
 EXCLUDE|loader|8c290fb666bac68614e24e1b8db65d3596b436ce0445c0eaa4bb0fcd87828f58|source/lib/combined-controller-wiring.sh|loader-only;must-not-appear-in-monolith-body
-EXCLUDE|loader|a6c0f9fbfb5caea3c1b39a4d2e2a4b57b3ee594a11a2a14c13e54f2f71fb6941|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body
+EXCLUDE|loader|57566b732c173a9641bf1b998655f5a822402b69f9f903975cf60c5e6e69f8a6|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body

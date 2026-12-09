@@ -85,13 +85,13 @@ for mvc24pub_module in \
     combined-preflight \
     combined-networkmanager-backend \
     combined-operational-openvpn-composition \
-    combined-operational-d2-wireguard-semantic-readonly \
+    wg-saved-profile-assessment \
     combined-operational-d3-wireguard-parallel-plan \
     combined-operational-d4-wireguard-parallel-live \
     combined-operational-wireguard-protected \
     combined-operational-wireguard-split \
-    combined-operational-public-reconcile \
-    combined-operational-public-openvpn-early-reconcile \
+    wg-parallel-reconciliation \
+    ovpn-incomplete-start-reconciliation \
     combined-operational-public-readonly \
     combined-operational-public-connect \
     combined-operational-public-disconnect; do
