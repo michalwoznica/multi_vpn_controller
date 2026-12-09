@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
+HERE=$(cd -- "${BASH_SOURCE[0]%/*}" && pwd -P)
+ROOT=$(cd -- "$HERE/.." && pwd -P)
+# shellcheck source=test-lib-private-runtime.sh
+source "$HERE/test-lib-private-runtime.sh"
+mvc_test_enter_private_runtime "${BASH_SOURCE[0]}"
+cd "$ROOT"
 export MVC24E_CODE_ROOT=$PWD
 source lib/combined-operational-public-composition.sh
 

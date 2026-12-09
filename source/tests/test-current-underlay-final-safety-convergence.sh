@@ -4,6 +4,9 @@ umask 077
 export LC_ALL=C
 HERE=$(cd -- "${BASH_SOURCE[0]%/*}" && pwd -P)
 ROOT=$(cd -- "$HERE/../.." && pwd -P)
+# shellcheck source=test-lib-private-runtime.sh
+source "$HERE/test-lib-private-runtime.sh"
+mvc_test_enter_private_runtime "${BASH_SOURCE[0]}"
 P=0 F=0
 pass(){ printf 'PASS: %s\n' "$1"; P=$((P+1)); }
 fail(){ printf 'FAIL: %s\n' "$1" >&2; F=$((F+1)); }

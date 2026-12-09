@@ -2,7 +2,11 @@
 set -euo pipefail
 export LC_ALL=C
 
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+HERE=$(cd -- "${BASH_SOURCE[0]%/*}" && pwd -P)
+ROOT=$(cd -- "$HERE/.." && pwd -P)
+# shellcheck source=test-lib-private-runtime.sh
+source "$HERE/test-lib-private-runtime.sh"
+mvc_test_enter_private_runtime "${BASH_SOURCE[0]}"
 TOOL="$ROOT/tools/verify-mvc-state-readonly.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT

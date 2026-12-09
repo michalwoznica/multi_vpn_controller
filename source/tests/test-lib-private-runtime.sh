@@ -54,6 +54,7 @@ mvc_test_enter_private_runtime() {
         bash -c '
             set -euo pipefail
             mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
             : > /run/.mvc-test-private-runtime
             exec bash "$1"
         ' bash "$script"
