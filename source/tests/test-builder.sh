@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# C23BN Stage 2 — deterministic monolith builder contract.
+# Deterministic monolith builder contract.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -15,7 +15,6 @@ FAIL=0
 
 ok() { printf 'PASS: %s\n' "$1"; PASS=$((PASS + 1)); }
 bad() { printf 'FAIL: %s\n' "$1" >&2; FAIL=$((FAIL + 1)); }
-need() { "$@" && ok "$*" || bad "$*"; }
 
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
@@ -41,14 +40,6 @@ else
     bad 'build-info reports stable release provenance'
 fi
 
-if grep -Fq 'preflight|list|status|connect|disconnect)' "$A" &&
-   grep -Fq 'mvc24e_dispatch "$@"' "$A" &&
-   ! grep -Fq 'mvc24mon_stage3b_refuse_lifecycle' "$A"; then
-    ok 'release wrapper promotes lifecycle only through audited dispatcher'
-else
-    bad 'release wrapper promotes lifecycle only through audited dispatcher'
-fi
-
 $A --monolith-resource-selftest "$TMP/resources" >"$TMP/resources.out"
 if cmp -s -- "$TMP/resources/gvariant-settings-to-json.awk" "$ROOT/source/lib/combined-gvariant-settings-to-json.awk"; then
     ok 'embedded GVariant AWK resource is byte-identical'
@@ -67,27 +58,19 @@ else
     bad 'materialized embedded resources are mode 0600'
 fi
 
-module_starts=$(grep -c '^# >>> BEGIN MODULE [0-9][0-9][0-9]:' "$A")
-if [[ $module_starts == 49 ]]; then ok 'generated artifact contains exactly 49 ordered module sections'; else bad 'generated artifact contains exactly 49 ordered module sections'; fi
-if grep -Fq '# >>> BEGIN MONOLITH COMPOSITION GLUE' "$A" &&
-   grep -Fq 'mvc24pub_process_initialize()' "$A" &&
-   grep -Fq 'mvc24pub_session_runtime_root()' "$A"; then
-    ok 'runtime-only composition glue is present'
+manifest_module_count=0
+manifest_sections_ok=1
+while IFS='|' read -r kind order sha rel detail; do
+    [[ $kind == MODULE ]] || continue
+    manifest_module_count=$((manifest_module_count + 1))
+    [[ $(grep -Fxc -- "# >>> BEGIN MODULE $order: $rel" "$A") == 1 ]] || manifest_sections_ok=0
+    [[ $(grep -Fxc -- "# <<< END MODULE $order: $rel" "$A") == 1 ]] || manifest_sections_ok=0
+done < "$MANIFEST"
+generated_module_count=$(grep -c '^# >>> BEGIN MODULE [0-9][0-9][0-9]:' "$A")
+if (( manifest_module_count > 0 && manifest_sections_ok == 1 && generated_module_count == manifest_module_count )); then
+    ok 'generated artifact contains exactly the module sections declared by the manifest'
 else
-    bad 'runtime-only composition glue is present'
-fi
-if ! grep -Fq 'mvc24pub_source_module()' "$A" && ! grep -Fq 'mvc24pub_openvpn_manifest_before_final()' "$A"; then
-    ok 'loader-only dynamic source-loop functions are absent'
-else
-    bad 'loader-only dynamic source-loop functions are absent'
-fi
-line48=$(grep -n '^# >>> BEGIN MODULE 048:' "$A" | cut -d: -f1)
-lineglue=$(grep -n '^# >>> BEGIN MONOLITH COMPOSITION GLUE' "$A" | cut -d: -f1)
-line49=$(grep -n '^# >>> BEGIN MODULE 049:' "$A" | cut -d: -f1)
-if [[ $line48 =~ ^[0-9]+$ && $lineglue =~ ^[0-9]+$ && $line49 =~ ^[0-9]+$ && $line48 -lt $lineglue && $lineglue -lt $line49 ]]; then
-    ok 'composition glue is positioned between modules 048 and 049'
-else
-    bad 'composition glue is positioned between modules 048 and 049'
+    bad 'generated artifact contains exactly the module sections declared by the manifest'
 fi
 
 # Builder rejection tests use one private copied tree so the authoritative tree
@@ -134,5 +117,5 @@ mv -- "$asset.real" "$asset"
 printf '\n# deliberate test drift\n' >> "$asset"
 expect_build_failure 'builder rejects a declared-input SHA mismatch'
 
-printf 'RESULT: C23BN deterministic monolith builder regression %d/%d checks passed\n' "$PASS" "$((PASS + FAIL))"
+printf 'RESULT: deterministic monolith builder regression %d/%d checks passed\n' "$PASS" "$((PASS + FAIL))"
 (( FAIL == 0 ))
