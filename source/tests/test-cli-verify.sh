@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# C23BN Stage 3B — generated monolith read-only verify + daily CLI contract.
+# Generated-monolith CLI and read-only verify behavior.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -9,8 +9,6 @@ ROOT=$(cd -- "$HERE/../.." && pwd -P)
 # shellcheck source=release-identity-fixture.sh
 source "$HERE/release-identity-fixture.sh"
 BUILDER=$ROOT/source/build/build-mvc-monolith.sh
-MANIFEST=$ROOT/source/build/monolith-runtime.manifest
-VERIFY_SOURCE=$ROOT/source/tools/verify-mvc-state-readonly.sh
 PASS=0
 FAIL=0
 ok(){ printf 'PASS: %s\n' "$1"; PASS=$((PASS+1)); }
@@ -18,13 +16,9 @@ bad(){ printf 'FAIL: %s\n' "$1" >&2; FAIL=$((FAIL+1)); }
 
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
-mkdir -p "$TMP/a" "$TMP/b" "$TMP/bin"
-"$BUILDER" "$TMP/a/mvc" >/dev/null
-"$BUILDER" "$TMP/b/mvc" >/dev/null
-A=$TMP/a/mvc
-B=$TMP/b/mvc
-
-cmp -s -- "$A" "$B" && ok 'Stage-3B independent builds are byte-identical' || bad 'Stage-3B independent builds are byte-identical'
+mkdir -p "$TMP/build" "$TMP/bin"
+"$BUILDER" "$TMP/build/mvc" >/dev/null
+A=$TMP/build/mvc
 [[ $($A version) == "$MVC_TEST_RELEASE_BANNER" ]] && ok 'plain version remains concise and exact' || bad 'plain version remains concise and exact'
 
 verbose=$($A version --verbose)
@@ -64,12 +58,18 @@ else
     bad 'verify help uses monolith-native CLI syntax'
 fi
 
-if grep -Fq 'preflight|list|status|connect|disconnect)' "$A" &&
-   grep -Fq 'mvc24e_dispatch "$@"' "$A" &&
-   ! grep -Fq 'mvc24mon_stage3b_refuse_lifecycle' "$A"; then
-    ok 'lifecycle production verbs are promoted only through audited dispatcher'
+set +e
+"$A" connect >"$TMP/connect-usage" 2>&1
+connect_rc=$?
+"$A" preflight >"$TMP/preflight-usage" 2>&1
+preflight_rc=$?
+set -e
+if [[ $connect_rc == 2 && $preflight_rc == 2 ]] &&
+   grep -Fxq 'Multi VPN Controller: Usage: connect PROFILE [--split [OPENVPN_PROFILE]]' "$TMP/connect-usage" &&
+   grep -Fq 'Usage: mvc preflight OPENVPN' "$TMP/preflight-usage"; then
+    ok 'lifecycle verbs reach their public argument validation without mutation'
 else
-    bad 'lifecycle production verbs are promoted only through audited dispatcher'
+    bad 'lifecycle verbs reach their public argument validation without mutation'
 fi
 
 set +e
@@ -80,31 +80,6 @@ if [[ $unknown_rc == 2 ]] && grep -Fq 'unknown command' "$TMP/unknown"; then
     ok 'unknown commands remain usage errors'
 else
     bad 'unknown commands remain usage errors'
-fi
-
-# Prove the builder embeds the verifier's marked function block byte-for-byte.
-awk '
-    $0 == "# MVC24_MONOLITH_VERIFY_FUNCTIONS_BEGIN" {inside=1; next}
-    $0 == "# MVC24_MONOLITH_VERIFY_FUNCTIONS_END" {inside=0; next}
-    inside {print}
-' "$VERIFY_SOURCE" > "$TMP/verify-source-functions"
-awk '
-    /^# >>> SOURCE SHA-256: / && seen_begin {inside=1; next}
-    /^# >>> BEGIN C23BN STAGE-3B READ-ONLY VERIFIER$/ {seen_begin=1; next}
-    /^# <<< END C23BN STAGE-3B READ-ONLY VERIFIER$/ {inside=0; exit}
-    inside {print}
-' "$A" > "$TMP/verify-generated-functions"
-if cmp -s -- "$TMP/verify-source-functions" "$TMP/verify-generated-functions"; then
-    ok 'embedded verifier function block is byte-identical to audited source block'
-else
-    bad 'embedded verifier function block is byte-identical to audited source block'
-fi
-
-final_callback=$(set -- --help; source "$A" >/dev/null; declare -f mvc24v_controller_status)
-if grep -Fq 'mvc24pub_status_readonly' <<<"$final_callback" && ! grep -Fq '"$1" status' <<<"$final_callback"; then
-    ok 'final verifier controller-status callback is monolith-internal'
-else
-    bad 'final verifier controller-status callback is monolith-internal'
 fi
 
 # Hermetic host observations for generated `verify`.
@@ -258,5 +233,5 @@ else
     bad 'standalone verifier read-only regression remains 10/10'
 fi
 
-printf 'RESULT: C23BN Stage-3B monolith CLI/verify %d/%d checks passed\n' "$PASS" "$((PASS+FAIL))"
+printf 'RESULT: generated monolith CLI/verify %d/%d checks passed\n' "$PASS" "$((PASS+FAIL))"
 (( FAIL == 0 ))

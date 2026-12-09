@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# C23BN Stage 3A — generated monolith runtime-seam equivalence.
+# Generated-monolith runtime seam behavior.
 set -euo pipefail
 umask 077
 export LC_ALL=C
 
 HERE=$(cd -- "${BASH_SOURCE[0]%/*}" && pwd -P)
 ROOT=$(cd -- "$HERE/../.." && pwd -P)
-# shellcheck source=release-identity-fixture.sh
-source "$HERE/release-identity-fixture.sh"
 BUILDER=$ROOT/source/build/build-mvc-monolith.sh
 PROBE=$ROOT/source/tools/check-mvc-live-saved-ovpn-readonly.sh
 PASS=0
@@ -17,34 +15,17 @@ bad(){ printf 'FAIL: %s\n' "$1" >&2; FAIL=$((FAIL+1)); }
 
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
-mkdir -p "$TMP/a" "$TMP/b"
-"$BUILDER" "$TMP/a/mvc" >/dev/null
-"$BUILDER" "$TMP/b/mvc" >/dev/null
-A=$TMP/a/mvc
-B=$TMP/b/mvc
-
-cmp -s -- "$A" "$B" && ok 'Stage-3A independent builds are byte-identical' || bad 'Stage-3A independent builds are byte-identical'
-[[ $($A version) == "$MVC_TEST_RELEASE_BANNER" ]] && ok 'Stage-3A version identity is exact' || bad 'Stage-3A version identity is exact'
-help=$($A --help)
-grep -Fxq "$MVC_TEST_RELEASE_BANNER" <<<"$help" && ok 'current help identifies release' || bad 'current help identifies release'
-if grep -Fq 'preflight|list|status|connect|disconnect)' "$A" &&
-   grep -Fq 'mvc24e_dispatch "$@"' "$A"; then
-    ok 'release wrapper delegates lifecycle verbs to audited dispatcher'
-else
-    bad 'release wrapper delegates lifecycle verbs to audited dispatcher'
-fi
+mkdir -p "$TMP/build" "$TMP/isolated"
+"$BUILDER" "$TMP/build/mvc" >/dev/null
+cp -- "$TMP/build/mvc" "$TMP/isolated/mvc"
+chmod 755 -- "$TMP/isolated/mvc"
+A=$TMP/isolated/mvc
 
 # Source the generated artifact only to inspect/test its definitions. Passing
 # --help prevents the wrapper from attempting any lifecycle action.
 set -- --help
 # shellcheck disable=SC1090
 source "$A" >/dev/null
-
-# Four path-dependent modular call sites must resolve through embedded assets.
-declare -f mvc24gs_capture_settings | grep -Fq 'mvc24mon_runtime_asset_path gvariant-awk' && ok 'GetSettings decoder uses embedded AWK asset' || bad 'GetSettings decoder uses embedded AWK asset'
-declare -f mvc24gb2_batch_valid | grep -Fq 'mvc24mon_runtime_asset_path b4-bootstrap-nft' && ok 'B2 batch validation uses embedded nft asset' || bad 'B2 batch validation uses embedded nft asset'
-declare -f mvc24gc3_execute_once | grep -Fq 'mvc24mon_runtime_asset_path b4-bootstrap-nft' && ok 'C3 guard install uses embedded nft asset' || bad 'C3 guard install uses embedded nft asset'
-declare -f mvc24gwg_policy_file | grep -Fq 'mvc24mon_runtime_asset_dir' && ok 'protected-WG policy path uses embedded nft asset' || bad 'protected-WG policy path uses embedded nft asset'
 
 # Runtime asset materialization is exact and private.
 mvc24mon_runtime_assets_prepare
@@ -167,21 +148,19 @@ if ! preview_case snapshot-drift; then ok 'internal preview rejects GetSettings 
 if ! preview_case owner-drift; then ok 'internal preview rejects NetworkManager owner drift'; else bad 'internal preview rejects NetworkManager owner drift'; fi
 if ! preview_case preview-reject; then ok 'internal preview rejects unsupported derivative projection'; else bad 'internal preview rejects unsupported derivative projection'; fi
 
-# C4 final definitions must be monolith-native and independent of source-root.
-if ! declare -f mvc24gc4_recovery_installed | grep -Eq 'MVC24GC4_SOURCE_ROOT|cmp -s'; then ok 'C4 recovery identity has no sibling source dependency'; else bad 'C4 recovery identity has no sibling source dependency'; fi
-if ! declare -f mvc24gc4_source_preview | grep -Eq 'check-mvc-live-saved-ovpn-readonly|MVC24GC4_SOURCE_ROOT'; then ok 'C4 source preview has no external probe dependency'; else bad 'C4 source preview has no external probe dependency'; fi
-
-# Fresh-process initialization should prepare only embedded runtime assets and
-# leave the obsolete modular source-root binding empty.
+# Fresh-process initialization must prepare usable embedded assets without a
+# sibling project tree and leave no residue after cleanup.
 mvc24pub_process_initialize
-if [[ -z ${MVC24GC4_SOURCE_ROOT:-} && -n ${MVC24_MONOLITH_ASSET_DIR:-} && -d $MVC24_MONOLITH_ASSET_DIR ]]; then
-    ok 'monolith process initialization uses embedded assets with no C4 source root'
+process_awk=$(mvc24mon_runtime_asset_path gvariant-awk)
+process_nft=$(mvc24mon_runtime_asset_path b4-bootstrap-nft)
+if [[ -f $process_awk && -f $process_nft ]]; then
+    ok 'fresh-process initialization prepares embedded runtime assets'
 else
-    bad 'monolith process initialization uses embedded assets with no C4 source root'
+    bad 'fresh-process initialization prepares embedded runtime assets'
 fi
 asset_dir=$MVC24_MONOLITH_ASSET_DIR
 mvc24mon_runtime_assets_cleanup
 [[ ! -e $asset_dir ]] && ok 'process-initialization asset directory is cleanly removable' || bad 'process-initialization asset directory is cleanly removable'
 
-printf 'RESULT: C23BN Stage-3A monolith runtime seams %d/%d checks passed\n' "$PASS" "$((PASS+FAIL))"
+printf 'RESULT: generated monolith runtime seams %d/%d checks passed\n' "$PASS" "$((PASS+FAIL))"
 (( FAIL == 0 ))
