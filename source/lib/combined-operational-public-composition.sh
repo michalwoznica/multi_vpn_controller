@@ -43,10 +43,10 @@ ovpn-activation-transaction
 ovpn-credential-metadata-preflight
 ovpn-profile-persistence-witness
 ovpn-guarded-activation-sequence
-combined-operational-c11-tunnel-egress-candidate
+ovpn-output-policy-plan
 combined-operational-c16-protected-dns-acceptance
-combined-operational-c18-precommit-dns-gate
-combined-operational-c13-journalled-output-commit
+ovpn-output-precommit-witness
+ovpn-output-transition-transaction
 combined-operational-c15-output-reattachment
 combined-operational-c17-held-openvpn-vertical
 combined-operational-c19-protected-openvpn-stop

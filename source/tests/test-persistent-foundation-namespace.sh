@@ -147,14 +147,14 @@ sed -i '1s/^invalid-c7-openvpn-attempt-v0$/mvc-c7-openvpn-attempt-v1/' "$c7/atte
 # C13 uses a deliberately fixed /run root and therefore is not exercised by an
 # unprivileged temp-root fixture here. Assert both producer and validator use the
 # new magic; an isolated mount-namespace C13 journal test is run during release validation.
-c13lib=$ROOT/source/lib/combined-operational-c13-journalled-output-commit.sh
+c13lib=$ROOT/source/lib/ovpn-output-transition-transaction.sh
 if [[ $(rg -F 'mvc-c13-output-transition-attempt-v1' "$c13lib" | wc -l) -eq 2 ]]; then
   pass 'C13 producer and validator use MVC output-transition magic'
 else
   fail 'C13 producer and validator use MVC output-transition magic'
 fi
 
-if rg -Fq 'mvc-c13-diagnostic-v1' "$ROOT/source/lib/combined-operational-c13-journalled-output-commit.sh"; then
+if rg -Fq 'mvc-c13-diagnostic-v1' "$ROOT/source/lib/ovpn-output-transition-transaction.sh"; then
   pass 'C13 non-authoritative diagnostic magic uses MVC namespace'
 else
   fail 'C13 non-authoritative diagnostic magic uses MVC namespace'
