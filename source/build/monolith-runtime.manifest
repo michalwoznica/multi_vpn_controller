@@ -29,11 +29,11 @@ MODULE|024|79c119721bdb2b50b92ae62ea56d8ca7f3f11a906a70e4da7f125cddce177cc0|sour
 MODULE|025|6358c2574a2aacac78e02711cfb04513657417f34630ae31836ee7eb28273cfa|source/lib/ovpn-profile-persistence-witness.sh|ordered-runtime-module
 MODULE|026|9b27bd75ac5b5932ccfc5dda8b9c9228a46a5651b22fcf04156af13cd33822dc|source/lib/ovpn-guarded-activation-sequence.sh|ordered-runtime-module
 MODULE|027|6a5a685426bc2eac84914720355ef9d0723c1e5ecbbd3e5f7b7dcde882779d4e|source/lib/ovpn-output-policy-plan.sh|ordered-runtime-module
-MODULE|028|f6df83d73cdc9e539f6c83b6197b0fece1c10f5bda705d91fd702e0fd9e7c139|source/lib/combined-operational-c16-protected-dns-acceptance.sh|ordered-runtime-module
+MODULE|028|f6df83d73cdc9e539f6c83b6197b0fece1c10f5bda705d91fd702e0fd9e7c139|source/lib/ovpn-protected-dns-observation.sh|ordered-runtime-module
 MODULE|029|61b27867d1ea582f25ea51fec4964db9b4b979de9de4f9980423754fa6e8bee3|source/lib/ovpn-output-precommit-witness.sh|ordered-runtime-module
 MODULE|030|593a8ac7d418d7c4fecfc3a7bc0c20ed2e1dae9d6f006a57fa4daaebd4870ca4|source/lib/ovpn-output-transition-transaction.sh|ordered-runtime-module
-MODULE|031|cd93c6633103ef2f86c962f1e4fd743f99e05c15e50a36f31537b8f0c4eba775|source/lib/combined-operational-c15-output-reattachment.sh|ordered-runtime-module
-MODULE|032|9f6119d7bb218224122a20673c157b0a3e55470e7e17a54b89577eed20b79791|source/lib/combined-operational-c17-held-openvpn-vertical.sh|ordered-runtime-module
+MODULE|031|cd93c6633103ef2f86c962f1e4fd743f99e05c15e50a36f31537b8f0c4eba775|source/lib/ovpn-output-transition-state-witness.sh|ordered-runtime-module
+MODULE|032|9f6119d7bb218224122a20673c157b0a3e55470e7e17a54b89577eed20b79791|source/lib/ovpn-protected-start-sequence.sh|ordered-runtime-module
 MODULE|033|f4dfd052ccf7ac84bfd85809e7f140d3f46f0e690d22f1c2d2ea1f6b6f2e9df1|source/lib/combined-operational-c19-protected-openvpn-stop.sh|ordered-runtime-module
 MODULE|034|e541c19896661d257ecdb6969379ef852a82412e5cba550d20afc8a8b5e78245|source/lib/combined-operational-c23t-session-finalize.sh|ordered-runtime-module
 MODULE|035|ede7241b5f2f4b816e290d028cd94cebc785a34cee634397534c0629f89c63e3|source/lib/combined-operational-c4-local-admission.sh|ordered-runtime-module
@@ -59,4 +59,4 @@ INTEGRATE|verify|85366d00291bd462083438e9a538c684a2ec83724cf8db0cfac5926488da430
 EXTERNAL_RECOVERY|emergency|7084387e7af49168394dfe0cccf4bc987c3ac7fd54a6c39249c39c049015dc39|source/tools/recover-mvc-host-guard-local.sh|installed=/root/mvc-emergency-rollback;remain-independent;main-help-must-document
 EXTERNAL_RECOVERY|dual|211b68fc610ea8e184ab5ee2f0b8a1b7d79c9389323714dceec2a7ccf05f99cc|source/tools/recover-mvc-dual-local.sh|installed=/root/mvc-dual-recovery;remain-independent;main-help-must-document
 EXCLUDE|loader|8c290fb666bac68614e24e1b8db65d3596b436ce0445c0eaa4bb0fcd87828f58|source/lib/combined-controller-wiring.sh|loader-only;must-not-appear-in-monolith-body
-EXCLUDE|loader|5c818bd88bb8f5842b1698bea8b86a0770adaddd4f9b5266b961eef25cb8315b|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body
+EXCLUDE|loader|612a39135e98fbbef8dabb7dd925cc26c0dddc089800a40ba56dca9074f1a3a2|source/lib/combined-operational-public-composition.sh|loader-only;must-not-appear-in-monolith-body

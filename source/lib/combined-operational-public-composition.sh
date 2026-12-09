@@ -44,11 +44,11 @@ ovpn-credential-metadata-preflight
 ovpn-profile-persistence-witness
 ovpn-guarded-activation-sequence
 ovpn-output-policy-plan
-combined-operational-c16-protected-dns-acceptance
+ovpn-protected-dns-observation
 ovpn-output-precommit-witness
 ovpn-output-transition-transaction
-combined-operational-c15-output-reattachment
-combined-operational-c17-held-openvpn-vertical
+ovpn-output-transition-state-witness
+ovpn-protected-start-sequence
 combined-operational-c19-protected-openvpn-stop
 combined-operational-c23t-session-finalize
 MANIFEST
